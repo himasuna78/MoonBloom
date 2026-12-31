@@ -73,26 +73,68 @@ async function api(request,env,uid){
   }
   const after=a?JSON.stringify(a):null
   if(after!==before)await q('UPDATE islands SET action=? WHERE id=? AND action IS ?',after,id,before).run()
+  let playback=JSON.parse(room.playback||'null')
+  if(m.film!==undefined&&m.film!==null){
+   if(typeof m.film.version!=='string'||typeof m.film.playing!=='boolean'||!Number.isFinite(m.film.time)||m.film.time<0||m.film.time>86400)return fail('Invalid movie playback state.')
+   if(room.film_version&&m.film.version===room.film_version){
+    playback={version:room.film_version,time:m.film.time,playing:m.film.playing,at:now,by:i}
+    await q('UPDATE islands SET playback=? WHERE id=?',JSON.stringify(playback),id).run()
+   }
+  }
   const state=JSON.stringify([...pos.slice(0,3),!!pos[3]])
   if(room['p'+i]!==state||now-room['t'+i]>2500)
    await q('UPDATE islands SET p'+i+'=?,t'+i+'=? WHERE id=?',state,now,id).run()
-  return reply({live,other:live?other:null,a,now,version:room.version,joined:!!room.guest})
+  return reply({live,other:live?other:null,a,now,version:room.version,joined:!!room.guest,filmVersion:room.film_version||'',playback})
  }
  if(op==='load'){
   const names=await q('SELECT a.nickname AS host,a.category AS hostCategory,b.nickname AS guest,b.category AS guestCategory FROM profiles a LEFT JOIN profiles b ON b.uid=? WHERE a.uid=?',room.guest,room.owner).first()
   const pics=room.haspics?await env.BUCKET.get(id+'/'+room.version):null
   const hall=await env.BUCKET.get(id+'/hall'),film=await env.BUCKET.get(id+'/film'),characters=await env.BUCKET.get(id+'/characters/'+room.version),savedNames=await env.BUCKET.get(id+'/names/'+room.version)
+  let filmVersion=room.film_version||''
+  if(film&&!filmVersion){filmVersion=uuid();await q('UPDATE islands SET film_version=? WHERE id=? AND film_version IS NULL',filmVersion,id).run()}
   const savedCharacterTypes=characters?await characters.json():null
   const savedCharacterNames=savedNames?await savedNames.json():null
   const profileNames=[names.host,names.guest||'Guest']
   const profileTypes=[names.hostCategory==='female'?'female':'male',names.guestCategory==='female'?'female':'male']
   const characterNames=Array.isArray(savedCharacterNames)&&savedCharacterNames.length===2&&savedCharacterNames.every(name=>typeof name==='string'&&name.trim())?savedCharacterNames:profileNames
   const characterTypes=Array.isArray(savedCharacterTypes)&&savedCharacterTypes.length===2?savedCharacterTypes:profileTypes
-  return reply({id,seat:i,players:characterNames,version:room.version,token:!i&&room.expires>now?room.token:null,joined:!!room.guest,data:{names:room.title,note:room.note,photos:pics?await pics.json():[],hallPhotos:hall?await hall.json():[],characterTypes,characterNames,video:film?await film.json():''}})
+  return reply({id,seat:i,players:characterNames,version:room.version,token:!i&&room.expires>now?room.token:null,joined:!!room.guest,data:{names:room.title,note:room.note,photos:pics?await pics.json():[],hallPhotos:hall?await hall.json():[],characterTypes,characterNames,video:film?await film.json():'',filmVersion}})
  }
  if(op==='song-load'){
   const song=await env.BUCKET.get(id+'/song')
   return reply({song:song?await song.json():''})
+ }
+ if(op==='hall-load'){
+  const hall=await env.BUCKET.get(id+'/hall')
+  return reply({photos:hall?await hall.json():[]})
+ }
+ if(op==='film-load'){
+  const film=await env.BUCKET.get(id+'/film')
+  let filmVersion=room.film_version||''
+  if(film&&!filmVersion){filmVersion=uuid();await q('UPDATE islands SET film_version=? WHERE id=? AND film_version IS NULL',filmVersion,id).run()}
+  return reply({video:film?await film.json():'',version:filmVersion})
+ }
+ if(op==='hall-save'){
+  const photos=m.photos
+  if(!Array.isArray(photos)||photos.length>12||!photos.every(p=>typeof p==='string'&&p.length<=180000&&/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(p)))return fail('Choose up to 12 smaller JPEG photos for the hall.')
+  if(photos.length)await env.BUCKET.put(id+'/hall',JSON.stringify(photos))
+  else await env.BUCKET.delete(id+'/hall')
+  return reply({ok:true})
+ }
+ if(op==='film-save'){
+  const video=m.video
+  if(typeof video!=='string'||video.length>280000000||!/^data:video\/(?:mp4|webm|ogg|quicktime|mpeg);base64,[A-Za-z0-9+/=]+$/i.test(video))return fail('Choose an MP4, WebM, Ogg, MOV or MPEG video up to 200 MB.')
+  const filmVersion=uuid()
+  await env.BUCKET.put(id+'/film',JSON.stringify(video))
+  await q('UPDATE islands SET film_version=?,playback=NULL WHERE id=?',filmVersion,id).run()
+  return reply({ok:true,version:filmVersion})
+ }
+ if(op==='song-save'){
+  const song=m.song
+  if(song===''){await env.BUCKET.delete(id+'/song');return reply({ok:true})}
+  if(typeof song!=='string'||song.length>21000000||!/^data:audio\/[a-z0-9.+-]+;base64,[A-Za-z0-9+/=]+$/i.test(song))return fail('Choose an audio file up to 15 MB.')
+  await env.BUCKET.put(id+'/song',JSON.stringify(song))
+  return reply({ok:true})
  }
  if(i)return fail('Only the owner can edit this room.',403)
  if(op==='link'&&!room.guest){
@@ -110,26 +152,6 @@ async function api(request,env,uid){
   await env.BUCKET.delete(id+'/song')
   await env.BUCKET.delete(id+'/characters/'+room.version)
   await env.BUCKET.delete(id+'/names/'+room.version)
-  return reply({ok:true})
- }
- if(op==='hall-save'){
-  const photos=m.photos
-  if(!Array.isArray(photos)||photos.length>12||!photos.every(p=>typeof p==='string'&&p.length<=180000&&/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(p)))return fail('Choose up to 12 smaller JPEG photos for the hall.')
-  if(photos.length)await env.BUCKET.put(id+'/hall',JSON.stringify(photos))
-  else await env.BUCKET.delete(id+'/hall')
-  return reply({ok:true})
- }
- if(op==='film-save'){
-  const video=m.video
-  if(typeof video!=='string'||video.length>280000000||!/^data:video\/(?:mp4|webm|ogg|quicktime|mpeg);base64,[A-Za-z0-9+/=]+$/i.test(video))return fail('Choose an MP4, WebM, Ogg, MOV or MPEG video up to 200 MB.')
-  await env.BUCKET.put(id+'/film',JSON.stringify(video))
-  return reply({ok:true})
- }
- if(op==='song-save'){
-  const song=m.song
-  if(song===''){await env.BUCKET.delete(id+'/song');return reply({ok:true})}
-  if(typeof song!=='string'||song.length>21000000||!/^data:audio\/[a-z0-9.+-]+;base64,[A-Za-z0-9+/=]+$/i.test(song))return fail('Choose an audio file up to 15 MB.')
-  await env.BUCKET.put(id+'/song',JSON.stringify(song))
   return reply({ok:true})
  }
  if(op==='save'){

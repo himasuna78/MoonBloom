@@ -1294,7 +1294,7 @@ function connectSongAudio() {
   if (songAnalyser) $("songStatus").textContent = "Now playing • dance floor lights react to the beat.";
 }
 songPlayer.addEventListener("play", connectSongAudio);
-let data = { names: $("names").value, note: note.value, photos: [], hallPhotos: [], characterTypes: ["male", "female"], characterNames: ["Boy", "Girl"], video: "", song: "" },
+let data = { names: $("names").value, note: note.value, photos: [], hallPhotos: [], characterTypes: ["male", "female"], characterNames: ["Boy", "Girl"], video: "", filmVersion: "", song: "" },
   online =
     location.protocol.startsWith("http") &&
     !new URLSearchParams(location.search).has("solo"),
@@ -1307,7 +1307,11 @@ let data = { names: $("names").value, note: note.value, photos: [], hallPhotos: 
   stage = 0,
   keys = {},
   dx = 0,
-  dz = 0;
+  dz = 0,
+  pendingFilmState = null,
+  latestFilmPlayback = null,
+  lastRemotePlayAttempt = "",
+  filmVersionLoadAttempt = "";
 function renderHallPhotos() {
   const photos = data.hallPhotos || [];
   hallFrames.forEach((material, index) => {
@@ -1327,6 +1331,48 @@ function setFilmSource(src) {
   filmPlayer.load();
   updateFilmSound();
 }
+function queueFilmPlayback() {
+  if (!online || !roomId || !data.filmVersion || !data.video || filmPreview || filmPlayer.readyState < 1)
+    return;
+  pendingFilmState = {
+    version: data.filmVersion,
+    time: filmPlayer.currentTime,
+    playing: !filmPlayer.paused,
+  };
+}
+function applyFilmPlayback(state, serverNow) {
+  latestFilmPlayback = { state, serverNow };
+  if (
+    !state ||
+    state.version !== data.filmVersion ||
+    state.by === id ||
+    !data.video ||
+    filmPlayer.readyState < 1
+  )
+    return;
+  const target = Math.max(
+      0,
+      state.time + (state.playing ? Math.max(0, serverNow - state.at) / 1000 : 0),
+    ),
+    drift = target - filmPlayer.currentTime,
+    key = state.at + ":" + state.by + ":" + state.version;
+  if (Math.abs(drift) > 1.25) filmPlayer.currentTime = target;
+  if (state.playing && filmPlayer.paused && lastRemotePlayAttempt !== key) {
+    lastRemotePlayAttempt = key;
+    filmPlayer.play().catch(() => {
+      $("filmStatus").textContent =
+        "Tap Play on this device to join the shared movie with sound.";
+    });
+  } else if (!state.playing && !filmPlayer.paused) {
+    filmPlayer.pause();
+  }
+}
+for (const event of ["play", "pause", "seeked"])
+  filmPlayer.addEventListener(event, queueFilmPlayback);
+filmPlayer.addEventListener("loadedmetadata", () => {
+  if (latestFilmPlayback)
+    applyFilmPlayback(latestFilmPlayback.state, latestFilmPlayback.serverNow);
+});
 function setSongSource(src) {
   songPlayer.pause();
   songPlayer.removeAttribute("src");
@@ -1582,7 +1628,8 @@ for (const b of menu.querySelectorAll("button"))
     }
   };
 addEventListener("keydown", (e) => {
-  if (lobby.open || panel.open || tour.open || e.repeat) return;
+  if (lobby.open || panel.open || tour.open || $("chatRoom").open || e.repeat)
+    return;
   if (e.code === "KeyM" && !$("explore").disabled) $("explore").click();
   if (e.code === "KeyT" && !ui.disabled) ui.click();
   if (e.code === "Escape") leave();
@@ -1715,6 +1762,19 @@ async function call(op, values = {}, timeout = 14000) {
   if (!res.ok) throw Error(m.error || "Connection error");
   return m;
 }
+function loadSharedFilm(version) {
+  const room = roomId;
+  filmVersionLoadAttempt = version;
+  call("film-load", {}, 120000)
+    .then((saved) => {
+      if (roomId !== room || saved.version !== version) return;
+      data = { ...data, video: saved.video || "", filmVersion: saved.version };
+      setFilmSource(data.video);
+    })
+    .catch((err) => {
+      $("filmStatus").textContent = err.message || "Could not load the shared movie.";
+    });
+}
 function page(box, title) {
   for (const s of ["authBox", "signBox", "accountBox", "roomBox"])
     $(s).hidden = s !== box;
@@ -1779,6 +1839,7 @@ function updateRoom(m) {
     characterTypes: categories,
     characterNames,
     video: m.data.video || "",
+    filmVersion: m.data.filmVersion || "",
     song: data.song || "",
   };
   playerNames = characterNames;
@@ -1789,11 +1850,6 @@ function updateRoom(m) {
   joined = m.joined;
   playerNames = m.players;
   $("setup").hidden = !!id;
-  $("memorySave").disabled = !!id;
-  $("memoryClear").disabled = !!id;
-  $("filmUpload").disabled = !!id;
-  $("songSave").disabled = !!id;
-  $("songClear").disabled = !!id;
   $("deleteRoom").hidden = !!id;
   $("sharePane").hidden = !!(joined || id);
   $("shareUrl").value = m.token ? location.origin + "/?invite=" + m.token : "";
@@ -1804,7 +1860,7 @@ function updateRoom(m) {
   $("chatButton").hidden = !m.joined;
 }
 async function openRoom(key) {
-  const m = await call("load", { id: key });
+  const m = await call("load", { id: key }, 120000);
   roomId = key;
   data = { ...data, song: "" };
   setSongSource("");
@@ -1857,12 +1913,14 @@ async function syncChat() {
   }
 }
 $("chatButton").onclick = () => {
+  reset();
   chatUnread = 0;
   $("chatBadge").hidden = true;
   if (!$("chatRoom").open) $("chatRoom").showModal();
   syncChat();
 };
 $("chatClose").onclick = () => $("chatRoom").close();
+$("chatRoom").onclose = reset;
 bind("chatForm", "submit", async () => {
   const input = $("chatInput");
   await call("chat-send", { text: input.value });
@@ -1970,8 +2028,10 @@ async function poll() {
   let wait = paired ? 100 : 650;
   try {
     const cmd = commands[0],
-      m = await call("sync", { cmd, pos: latestPos });
+      film = pendingFilmState,
+      m = await call("sync", { cmd, pos: latestPos, film });
     if (cmd) commands.shift();
+    if (film && pendingFilmState === film) pendingFilmState = null;
     paired = m.live;
     peer = m.other;
     if (!id && !m.joined) {
@@ -1983,7 +2043,15 @@ async function poll() {
     } else $("approval").hidden = true;
     statusLine.textContent = paired ? "TOGETHER • 2/2" : "WAITING • 1/2";
     if (m.version !== version || joined !== m.joined)
-      updateRoom(await call("load"));
+      updateRoom(await call("load", {}, 120000));
+    if (
+      m.filmVersion &&
+      m.filmVersion !== data.filmVersion &&
+      filmVersionLoadAttempt !== m.filmVersion
+    ) {
+      loadSharedFilm(m.filmVersion);
+    }
+    if (m.playback) applyFilmPlayback(m.playback, m.now);
     const a = m.a,
       key = a ? a.type + a.at : "";
     if (key !== lastAction) {
@@ -2203,26 +2271,49 @@ function localMedia(key, value, write = false) {
     };
   });
 }
-$("memoryButton").onclick = () => {
+$("memoryButton").onclick = async () => {
   memoryFiles.value = "";
+  if (online && roomId) {
+    $("memoryStatus").textContent = "Loading shared photos…";
+    try {
+      const saved = await call("hall-load");
+      data = { ...data, hallPhotos: saved.photos || [] };
+      renderHallPhotos();
+    } catch (err) {
+      $("memoryStatus").textContent = err.message || "Could not load shared photos.";
+      memoryRoom.showModal();
+      return;
+    }
+  }
   renderMemoryRoom();
-  const ownerOnly = online && id;
-  memoryFiles.disabled = !!ownerOnly;
-  $("memorySave").disabled = !!ownerOnly;
-  $("memoryClear").disabled = !!ownerOnly;
+  memoryFiles.disabled = false;
+  $("memorySave").disabled = false;
+  $("memoryClear").disabled = false;
   $("memoryStatus").textContent = online
-    ? id ? "Only the island owner can upload or clear hall photos." : "Hall photos are shared with both island players."
+    ? "Both players can add or clear photos shared in the hall."
     : "Hall photos are saved in this browser on this device.";
   memoryRoom.showModal();
 };
 $("memoryClose").onclick = () => memoryRoom.close();
 $("memorySave").onclick = async () => {
-  const remaining = Math.max(0, 12 - (data.hallPhotos?.length || 0));
+  let existing = data.hallPhotos || [];
+  if (online) {
+    try {
+      existing = (await call("hall-load")).photos || [];
+      data = { ...data, hallPhotos: existing };
+      renderHallPhotos();
+      renderMemoryRoom(existing);
+    } catch (err) {
+      $("memoryStatus").textContent = err.message || "Could not load shared photos.";
+      return;
+    }
+  }
+  const remaining = Math.max(0, 12 - existing.length);
   const files = [...memoryFiles.files].slice(0, remaining);
   if (!files.length) { $("memoryStatus").textContent = remaining ? "Choose one or more photos first." : "The hall already has 12 photos. Clear it to start again."; return; }
   const btn = $("memorySave"); btn.disabled = true;
   try {
-    const photos = [...(data.hallPhotos || [])];
+    const photos = [...existing];
     for (const file of files) {
       if (!file.type.startsWith("image/")) continue;
       const bitmap = await createImageBitmap(file);
@@ -2266,11 +2357,24 @@ $("memoryClear").onclick = async () => {
 };
 const cinemaRoom = $("cinemaRoom"), filmStage = $("filmStage"), filmFile = $("filmFile");
 let filmPreview = "";
-$("cinemaLibrary").onclick = () => {
+$("cinemaLibrary").onclick = async () => {
   filmFile.value = "";
+  if (filmPreview) URL.revokeObjectURL(filmPreview);
+  filmPreview = "";
   $("filmHudBrand").textContent = data.names || "☾ Moonbloom";
+  if (online && roomId) {
+    $("filmStatus").textContent = "Loading the shared movie…";
+    try {
+      const saved = await call("film-load", {}, 120000);
+      data = { ...data, video: saved.video || "", filmVersion: saved.version || "" };
+    } catch (err) {
+      $("filmStatus").textContent = err.message || "Could not load the shared movie.";
+      cinemaRoom.showModal();
+      return;
+    }
+  }
   $("filmStatus").textContent = online
-    ? id ? "Only the island owner can upload a movie." : "The saved movie is available to both island players."
+    ? data.video ? "Both players can upload and watch the shared movie." : "Either player can upload a movie for both to watch."
     : "The saved movie is stored in this browser.";
   setFilmSource(data.video);
   cinemaRoom.showModal();
@@ -2299,13 +2403,17 @@ $("filmUpload").onclick = async () => {
       reader.onerror = () => reject(reader.error || Error("Could not read the video file."));
       reader.readAsDataURL(file);
     });
-    if (online) await call("film-save", {video}, 60000);
-    else await localMedia("film", video, true);
-    data = {...data, video};
+    let filmVersion = data.filmVersion;
+    if (online) {
+      filmVersion = (await call("film-save", {video}, 120000)).version;
+    } else await localMedia("film", video, true);
+    data = {...data, video, filmVersion: filmVersion || ""};
     setFilmSource(video);
     if (filmPreview) URL.revokeObjectURL(filmPreview);
     filmPreview = "";
-    $("filmStatus").textContent = "Movie saved. It will play on the island cinema screen and here.";
+    $("filmStatus").textContent = online
+      ? "Movie saved. Both players can watch together; the other player may need to tap Play to enable sound."
+      : "Movie saved. It will play on the island cinema screen and here.";
   } catch (err) {
     $("filmStatus").textContent = err.message || "Movie upload failed.";
   } finally {
@@ -2357,7 +2465,7 @@ async function openSongRoom() {
     } else data = {...data, song: await localMedia("song")};
     setSongSource(data.song);
     $("songStatus").textContent = online
-      ? id ? "Only the island owner can change the song." : data.song ? "Shared song loaded. Use Play song or the audio controls." : "Choose a song to play on the dance floor."
+      ? data.song ? "Shared song loaded. Either player can change it; use Play song or the audio controls." : "Either player can choose a song for the dance floor."
       : data.song ? "Saved song loaded. Use Play song or the audio controls." : "Choose a song to play on the dance floor.";
   } catch (err) {
     $("songStatus").textContent = err.message || "Could not load the saved song.";
@@ -2397,7 +2505,7 @@ $("songSave").onclick = async () => {
   } catch (err) {
     $("songStatus").textContent = err.message || "Could not save the song.";
   } finally {
-    btn.disabled = !!(online && id);
+    btn.disabled = false;
   }
 };
 $("songPlay").onclick = async () => {
@@ -2485,7 +2593,7 @@ act.onclick = () => {
   }
 };
 onkeydown = (e) => {
-  if (lobby.open || panel.open || tour.open) return;
+  if (lobby.open || panel.open || tour.open || $("chatRoom").open) return;
   keys[e.code] = 1;
   if (e.code === "KeyE" && !e.repeat) act.click();
 };
@@ -2502,6 +2610,10 @@ panel.onclose = () => {
   next.textContent = "Continue";
 };
 function stick(e) {
+  if ($("chatRoom").open) {
+    reset();
+    return;
+  }
   let b = pad.getBoundingClientRect(),
     x = e.clientX - b.left - 56,
     y = e.clientY - b.top - 56,
@@ -2559,7 +2671,8 @@ surface.onwheel = (e) => {
   radius = T.MathUtils.clamp(radius + e.deltaY * 0.003, 3.05, 5.6);
 };
 addEventListener("keydown", (e) => {
-  if (!lobby.open && !panel.open && e.code === "KeyC") home();
+  if (!lobby.open && !panel.open && !$("chatRoom").open && e.code === "KeyC")
+    home();
 });
 function follow(v) {
   const zoom = pair?.kind === "cinema" && cinemaView === "tpp" ? Math.min(1, cam.aspect * 1.28) : 1;

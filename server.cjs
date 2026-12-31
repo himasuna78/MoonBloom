@@ -32,6 +32,10 @@ if (!db.prepare("SELECT name FROM sqlite_master WHERE name='profiles'").get())
   db.exec(fs.readFileSync(__dirname + "/drizzle/0000_islands.sql", "utf8"));
 if (!db.prepare("SELECT 1 FROM pragma_table_info('profiles') WHERE name='category'").get())
   db.exec("ALTER TABLE profiles ADD COLUMN category TEXT");
+if (!db.prepare("SELECT 1 FROM pragma_table_info('islands') WHERE name='film_version'").get())
+  db.exec("ALTER TABLE islands ADD COLUMN film_version TEXT");
+if (!db.prepare("SELECT 1 FROM pragma_table_info('islands') WHERE name='playback'").get())
+  db.exec("ALTER TABLE islands ADD COLUMN playback TEXT");
 const env = {
   DB: {
     prepare: (s) => ({
