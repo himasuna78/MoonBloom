@@ -113,7 +113,14 @@ async function api(request,env,uid){
   const song=await env.BUCKET.get(id+'/song')
   let songVersion=room.song_version||''
   if(song&&!songVersion){songVersion=uuid();await q('UPDATE islands SET song_version=? WHERE id=? AND song_version IS NULL',songVersion,id).run()}
-  return reply({song:song?await song.json():'',version:songVersion})
+  let savedSong=song?await song.json():''
+  if(typeof savedSong==='string'&&savedSong.startsWith('youtube:')){
+   await env.BUCKET.delete(id+'/song')
+   songVersion=uuid()
+   await q('UPDATE islands SET song_version=?,song_playback=NULL WHERE id=?',songVersion,id).run()
+   savedSong=''
+  }
+  return reply({song:savedSong,version:songVersion})
  }
  if(op==='hall-load'){
   const hall=await env.BUCKET.get(id+'/hall')
@@ -152,7 +159,7 @@ async function api(request,env,uid){
    await q('UPDATE islands SET song_version=?,song_playback=NULL WHERE id=?',songVersion,id).run()
    return reply({ok:true,version:songVersion})
   }
-  if(typeof song!=='string'||!(/^youtube:[A-Za-z0-9_-]{11}$/.test(song)||song.length<=21000000&&/^data:audio\/[a-z0-9.+-]+;base64,[A-Za-z0-9+/=]+$/i.test(song)))return fail('Choose an audio file up to 15 MB or a valid YouTube video link.')
+  if(typeof song!=='string'||song.length>21000000||!/^data:audio\/[a-z0-9.+-]+;base64,[A-Za-z0-9+/=]+$/i.test(song))return fail('Choose an audio file up to 15 MB.')
   await env.BUCKET.put(id+'/song',JSON.stringify(song))
   const songVersion=uuid()
   await q('UPDATE islands SET song_version=?,song_playback=NULL WHERE id=?',songVersion,id).run()

@@ -95,7 +95,7 @@ async function start() {
         res.statusCode = status;
         res.end(JSON.stringify(obj));
       };
-      res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
+      res.setHeader("Referrer-Policy", "no-referrer");
       res.setHeader("Cache-Control", "no-store");
       res.setHeader("X-Content-Type-Options", "nosniff");
       res.setHeader("Content-Type", "application/json");

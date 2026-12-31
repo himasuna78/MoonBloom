@@ -1291,17 +1291,10 @@ filmSound.onclick = () => {
   }
 };
 const songPlayer = $("songPlayer");
-const songYoutubeStage = $("songYoutubeStage");
 let songAudioContext = null,
   songAnalyser = null,
   songFrequencyData = null,
-  songAudioTried = false,
-  youtubePlayer = null,
-  youtubePlayerReady = false,
-  youtubeApiPromise = null,
-  youtubeSourceRevision = 0,
-  youtubePreviousSample = null,
-  songSourceUpdating = false;
+  songAudioTried = false;
 songPlayer.onerror = () => {
   if (songPlayer.currentSrc && $("songRoom").open)
     $("songStatus").textContent = "This browser cannot play the selected audio format.";
@@ -1429,135 +1422,12 @@ filmPlayer.addEventListener("loadedmetadata", () => {
   if (latestFilmPlayback)
     applyFilmPlayback(latestFilmPlayback.state, latestFilmPlayback.serverNow);
 });
-function youtubeVideoId(value) {
-  const saved = /^youtube:([A-Za-z0-9_-]{11})$/.exec(value || "");
-  if (saved) return saved[1];
-  let url;
-  try {
-    url = new URL(value);
-  } catch {
-    return "";
-  }
-  if (!["http:", "https:"].includes(url.protocol)) return "";
-  const host = url.hostname.toLowerCase();
-  let id = "";
-  if (host === "youtu.be" || host === "www.youtu.be") {
-    id = url.pathname.split("/").filter(Boolean)[0] || "";
-  } else if (
-    ["youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com"].includes(host)
-  ) {
-    if (url.pathname === "/watch") id = url.searchParams.get("v") || "";
-    else id = url.pathname.match(/^\/(?:embed|shorts|live)\/([A-Za-z0-9_-]{11})(?:\/|$)/)?.[1] || "";
-  }
-  return /^[A-Za-z0-9_-]{11}$/.test(id) ? id : "";
-}
-function ensureYouTubeApi() {
-  if (window.YT?.Player) return Promise.resolve(window.YT);
-  if (youtubeApiPromise) return youtubeApiPromise;
-  youtubeApiPromise = new Promise((resolve, reject) => {
-    window.onYouTubeIframeAPIReady = () => {
-      if (window.YT?.Player) resolve(window.YT);
-      else reject(Error("YouTube's embedded player could not start."));
-    };
-    const script = document.createElement("script");
-    script.src = "https://www.youtube.com/iframe_api";
-    script.async = true;
-    script.onerror = () => {
-      youtubeApiPromise = null;
-      reject(Error("Could not load YouTube's player. Check your connection or content blocker."));
-    };
-    document.head.append(script);
-  });
-  return youtubeApiPromise;
-}
-function showYouTubeSong(videoId) {
-  const revision = ++youtubeSourceRevision;
-  youtubePreviousSample = null;
-  songPlayer.hidden = true;
-  songYoutubeStage.hidden = false;
-  const onStateChange = (event) => {
-    const activeId = youtubePlayerReady ? youtubeVideoId(youtubePlayer.getVideoUrl()) : "";
-    if (!youtubeVideoId(data.song) || activeId !== youtubeVideoId(data.song)) return;
-    if (event.data === 5 && latestSongPlayback)
-      applySongPlayback(latestSongPlayback.state, latestSongPlayback.serverNow);
-    if ([1, 2, 0].includes(event.data)) queueSongPlayback();
-  };
-  const onError = (event) => {
-    const message = [101, 150].includes(event.data)
-      ? "This YouTube video does not allow embedding. Try another video."
-      : event.data === 100
-        ? "This YouTube video is private, removed, or unavailable."
-        : event.data === 5
-          ? "This browser could not play the YouTube video format. Try another video or browser."
-          : event.data === 153
-            ? "YouTube could not identify this embedded player. Reload the page and try again."
-            : "YouTube could not play this video (error " + event.data + ").";
-    $("songStatus").textContent = message;
-  };
-  ensureYouTubeApi()
-    .then((YT) => {
-      if (revision !== youtubeSourceRevision || youtubeVideoId(data.song) !== videoId) return;
-      if (youtubePlayerReady && youtubePlayer) {
-        songSourceUpdating = true;
-        try {
-          youtubePlayer.cueVideoById(videoId);
-        } finally {
-          songSourceUpdating = false;
-        }
-        return;
-      }
-      if (youtubePlayer) return;
-      youtubePlayer = new YT.Player("songYoutube", {
-        width: "100%",
-        height: "100%",
-        videoId,
-        playerVars: { enablejsapi: 1, origin: location.origin, playsinline: 1 },
-        events: {
-          onReady(event) {
-            youtubePlayer = event.target;
-            youtubePlayerReady = true;
-            const currentVideoId = youtubeVideoId(data.song);
-            if (currentVideoId && currentVideoId !== videoId)
-              youtubePlayer.cueVideoById(currentVideoId);
-            if (latestSongPlayback)
-              applySongPlayback(latestSongPlayback.state, latestSongPlayback.serverNow);
-          },
-          onStateChange,
-          onError,
-          onAutoplayBlocked() {
-            $("songStatus").textContent =
-              "Tap Play song or the YouTube player's Play button to join the shared music.";
-            tell("Tap Play song or YouTube's Play button to hear the shared music.");
-          },
-        },
-      });
-    })
-    .catch((err) => {
-      if (revision === youtubeSourceRevision)
-        $("songStatus").textContent = err.message || "Could not load YouTube's player.";
-    });
-}
 function setSongSource(src) {
-  songSourceUpdating = true;
-  try {
-    songPlayer.pause();
-    songPlayer.removeAttribute("src");
-    songPlayer.load();
-    const videoId = youtubeVideoId(src);
-    if (videoId) {
-      showYouTubeSong(videoId);
-      return;
-    }
-    youtubeSourceRevision++;
-    youtubePreviousSample = null;
-    if (youtubePlayerReady && youtubePlayer) youtubePlayer.pauseVideo();
-    songYoutubeStage.hidden = true;
-    songPlayer.hidden = false;
-    if (src) songPlayer.src = src;
-    songPlayer.load();
-  } finally {
-    songSourceUpdating = false;
-  }
+  if (typeof src === "string" && src.startsWith("youtube:")) src = "";
+  songPlayer.pause();
+  songPlayer.removeAttribute("src");
+  if (src) songPlayer.src = src;
+  songPlayer.load();
 }
 // A paired action starts only after the second player accepts.
 const verbs = {
@@ -1995,31 +1865,16 @@ function loadSharedSong(version) {
     });
 }
 function queueSongPlayback() {
-  const youtube = youtubeVideoId(data.song);
   if (
-    songSourceUpdating ||
     !online ||
     !roomId ||
     !data.songVersion ||
     !data.song ||
-    songPreview
+    songPreview ||
+    songPlayer.src !== data.song ||
+    songPlayer.readyState < 1
   )
     return;
-  if (youtube) {
-    if (
-      !youtubePlayerReady ||
-      youtubeVideoId(data.song) !== youtube ||
-      youtubeVideoId(youtubePlayer.getVideoUrl()) !== youtube
-    )
-      return;
-    pendingSongState = {
-      version: data.songVersion,
-      time: youtubePlayer.getCurrentTime(),
-      playing: youtubePlayer.getPlayerState() === 1,
-    };
-    return;
-  }
-  if (songPlayer.src !== data.song || songPlayer.readyState < 1) return;
   pendingSongState = {
     version: data.songVersion,
     time: songPlayer.currentTime,
@@ -2028,39 +1883,20 @@ function queueSongPlayback() {
 }
 function applySongPlayback(state, serverNow) {
   latestSongPlayback = { state, serverNow };
-  const youtube = youtubeVideoId(data.song);
   if (
     !state ||
     state.version !== data.songVersion ||
     state.by === id ||
     !data.song ||
-    (youtube
-      ? !youtubePlayerReady || youtubeVideoId(youtubePlayer.getVideoUrl()) !== youtube
-      : songPlayer.readyState < 1)
+    songPlayer.readyState < 1
   )
     return;
-  const currentTime = youtube ? youtubePlayer.getCurrentTime() : songPlayer.currentTime;
   const target = Math.max(
       0,
       state.time + (state.playing ? Math.max(0, serverNow - state.at) / 1000 : 0),
     ),
-    drift = target - currentTime,
+    drift = target - songPlayer.currentTime,
     key = state.at + ":" + state.by + ":" + state.version;
-  if (youtube) {
-    const playing = youtubePlayer.getPlayerState() === 1;
-    if (state.playing) {
-      if (Math.abs(drift) > 1.25) youtubePlayer.seekTo(target, true);
-      if (!playing && lastRemoteSongAttempt !== key) {
-        lastRemoteSongAttempt = key;
-        youtubePlayer.playVideo();
-      }
-    } else if (Math.abs(drift) > 1.25) {
-      youtubePlayer.cueVideoById({videoId: youtube, startSeconds: target});
-    } else if (playing) {
-      youtubePlayer.pauseVideo();
-    }
-    return;
-  }
   if (Math.abs(drift) > 1.25) songPlayer.currentTime = target;
   if (state.playing && songPlayer.paused && lastRemoteSongAttempt !== key) {
     lastRemoteSongAttempt = key;
@@ -2079,21 +1915,6 @@ songPlayer.addEventListener("loadedmetadata", () => {
   if (latestSongPlayback)
     applySongPlayback(latestSongPlayback.state, latestSongPlayback.serverNow);
 });
-// The YouTube IFrame API has no seek event, so detect jumps in its current time.
-setInterval(() => {
-  if (!youtubeVideoId(data.song) || !youtubePlayerReady) return;
-  if (youtubeVideoId(youtubePlayer.getVideoUrl()) !== youtubeVideoId(data.song)) return;
-  const state = youtubePlayer.getPlayerState();
-  if (state !== 1 && state !== 2) return;
-  const now = performance.now(),
-    time = youtubePlayer.getCurrentTime(),
-    previous = youtubePreviousSample;
-  if (previous && previous.state === state && now - previous.at <= 1200) {
-    const expected = previous.time + (state === 1 ? (now - previous.at) / 1000 : 0);
-    if (Math.abs(time - expected) > 1.25) queueSongPlayback();
-  }
-  youtubePreviousSample = { state, time, at: now };
-}, 400);
 function page(box, title) {
   for (const s of ["authBox", "signBox", "accountBox", "roomBox"])
     $(s).hidden = s !== box;
@@ -2804,11 +2625,10 @@ $("filmCinema").onclick = () => {
   filmPlayer.play().catch((err) => { $("filmStatus").textContent = err.message || "Could not play the movie."; });
 };
 $("filmClose").onclick = () => cinemaRoom.close();
-const songRoom = $("songRoom"), songFile = $("songFile"), songUrl = $("songUrl"), songLinkSave = $("songLinkSave");
+const songRoom = $("songRoom"), songFile = $("songFile");
 let songPreview = "";
 async function openSongRoom() {
   songFile.value = "";
-  songUrl.value = "";
   if (songPreview) URL.revokeObjectURL(songPreview);
   songPreview = "";
   $("songStatus").textContent = online ? "Loading the island song…" : "Loading your saved song…";
@@ -2818,11 +2638,18 @@ async function openSongRoom() {
       const saved = await call("song-load", {}, 60000);
       data = {...data, song: saved.song || "", songVersion: saved.version || ""};
       songVersionLoadAttempt = saved.version || "";
-    } else data = {...data, song: await localMedia("song")};
+    } else {
+      let song = await localMedia("song");
+      if (typeof song === "string" && song.startsWith("youtube:")) {
+        song = "";
+        await localMedia("song", song, true);
+      }
+      data = {...data, song};
+    }
     setSongSource(data.song);
     $("songStatus").textContent = online
-      ? data.song ? "Shared song loaded. Either player can change it; use Play song or the player controls." : "Either player can choose a song for the dance floor."
-      : data.song ? "Saved song loaded. Use Play song or the player controls." : "Choose a song to play on the dance floor.";
+      ? data.song ? "Shared song loaded. Either player can change it; use Play song or the audio controls." : "Either player can choose a song for the dance floor."
+      : data.song ? "Saved song loaded. Use Play song or the audio controls." : "Choose a song to play on the dance floor.";
   } catch (err) {
     $("songStatus").textContent = err.message || "Could not load the saved song.";
   }
@@ -2867,48 +2694,7 @@ $("songSave").onclick = async () => {
     btn.disabled = false;
   }
 };
-songLinkSave.onclick = async () => {
-  const videoId = youtubeVideoId(songUrl.value.trim());
-  if (!videoId) {
-    $("songStatus").textContent =
-      "Paste a YouTube video link, such as youtube.com/watch or youtu.be.";
-    return;
-  }
-  songLinkSave.disabled = true;
-  try {
-    const song = "youtube:" + videoId;
-    let songVersion = data.songVersion;
-    if (online) {
-      songVersion = (await call("song-save", {song})).version;
-      songVersionLoadAttempt = songVersion;
-    } else await localMedia("song", song, true);
-    if (songPreview) URL.revokeObjectURL(songPreview);
-    songPreview = "";
-    songFile.value = "";
-    data = {...data, song, songVersion: songVersion || ""};
-    setSongSource(song);
-    $("songStatus").textContent = online
-      ? "YouTube link saved. Press Play song; both players share the video and sound."
-      : "YouTube link saved on this device. Press Play song to watch and listen.";
-  } catch (err) {
-    $("songStatus").textContent = err.message || "Could not save the YouTube link.";
-  } finally {
-    songLinkSave.disabled = false;
-  }
-};
 $("songPlay").onclick = async () => {
-  if (youtubeVideoId(data.song)) {
-    if (!youtubePlayerReady) {
-      $("songStatus").textContent = "YouTube's player is still loading. Try Play song again in a moment.";
-      return;
-    }
-    try {
-      youtubePlayer.playVideo();
-    } catch (err) {
-      $("songStatus").textContent = err.message || "Could not play this YouTube video.";
-    }
-    return;
-  }
   if (!songPlayer.currentSrc) { $("songStatus").textContent = "Choose or save a song first."; return; }
   try {
     connectSongAudio();
