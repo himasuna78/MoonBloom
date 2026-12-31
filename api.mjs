@@ -84,7 +84,7 @@ async function api(request,env,uid){
   const state=JSON.stringify([...pos.slice(0,3),!!pos[3]])
   if(room['p'+i]!==state||now-room['t'+i]>2500)
    await q('UPDATE islands SET p'+i+'=?,t'+i+'=? WHERE id=?',state,now,id).run()
-  return reply({live,other:live?other:null,a,now,version:room.version,joined:!!room.guest,filmVersion:room.film_version||'',playback})
+  return reply({live,other:live?other:null,a,now,version:room.version,joined:!!room.guest,filmVersion:room.film_version||'',hallVersion:room.hall_version||'',playback})
  }
  if(op==='load'){
   const names=await q('SELECT a.nickname AS host,a.category AS hostCategory,b.nickname AS guest,b.category AS guestCategory FROM profiles a LEFT JOIN profiles b ON b.uid=? WHERE a.uid=?',room.guest,room.owner).first()
@@ -92,13 +92,15 @@ async function api(request,env,uid){
   const hall=await env.BUCKET.get(id+'/hall'),film=await env.BUCKET.get(id+'/film'),characters=await env.BUCKET.get(id+'/characters/'+room.version),savedNames=await env.BUCKET.get(id+'/names/'+room.version)
   let filmVersion=room.film_version||''
   if(film&&!filmVersion){filmVersion=uuid();await q('UPDATE islands SET film_version=? WHERE id=? AND film_version IS NULL',filmVersion,id).run()}
+  let hallVersion=room.hall_version||''
+  if(hall&&!hallVersion){hallVersion=uuid();await q('UPDATE islands SET hall_version=? WHERE id=? AND hall_version IS NULL',hallVersion,id).run()}
   const savedCharacterTypes=characters?await characters.json():null
   const savedCharacterNames=savedNames?await savedNames.json():null
   const profileNames=[names.host,names.guest||'Guest']
   const profileTypes=[names.hostCategory==='female'?'female':'male',names.guestCategory==='female'?'female':'male']
   const characterNames=Array.isArray(savedCharacterNames)&&savedCharacterNames.length===2&&savedCharacterNames.every(name=>typeof name==='string'&&name.trim())?savedCharacterNames:profileNames
   const characterTypes=Array.isArray(savedCharacterTypes)&&savedCharacterTypes.length===2?savedCharacterTypes:profileTypes
-  return reply({id,seat:i,players:characterNames,version:room.version,token:!i&&room.expires>now?room.token:null,joined:!!room.guest,data:{names:room.title,note:room.note,photos:pics?await pics.json():[],hallPhotos:hall?await hall.json():[],characterTypes,characterNames,video:film?await film.json():'',filmVersion}})
+  return reply({id,seat:i,players:characterNames,version:room.version,token:!i&&room.expires>now?room.token:null,joined:!!room.guest,data:{names:room.title,note:room.note,photos:pics?await pics.json():[],hallPhotos:hall?await hall.json():[],characterTypes,characterNames,video:film?await film.json():'',filmVersion,hallVersion}})
  }
  if(op==='song-load'){
   const song=await env.BUCKET.get(id+'/song')
@@ -106,7 +108,9 @@ async function api(request,env,uid){
  }
  if(op==='hall-load'){
   const hall=await env.BUCKET.get(id+'/hall')
-  return reply({photos:hall?await hall.json():[]})
+  let hallVersion=room.hall_version||''
+  if(hall&&!hallVersion){hallVersion=uuid();await q('UPDATE islands SET hall_version=? WHERE id=? AND hall_version IS NULL',hallVersion,id).run()}
+  return reply({photos:hall?await hall.json():[],version:hallVersion})
  }
  if(op==='film-load'){
   const film=await env.BUCKET.get(id+'/film')
@@ -119,7 +123,9 @@ async function api(request,env,uid){
   if(!Array.isArray(photos)||photos.length>12||!photos.every(p=>typeof p==='string'&&p.length<=180000&&/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(p)))return fail('Choose up to 12 smaller JPEG photos for the hall.')
   if(photos.length)await env.BUCKET.put(id+'/hall',JSON.stringify(photos))
   else await env.BUCKET.delete(id+'/hall')
-  return reply({ok:true})
+  const hallVersion=uuid()
+  await q('UPDATE islands SET hall_version=? WHERE id=?',hallVersion,id).run()
+  return reply({ok:true,version:hallVersion})
  }
  if(op==='film-save'){
   const video=m.video

@@ -36,6 +36,8 @@ if (!db.prepare("SELECT 1 FROM pragma_table_info('islands') WHERE name='film_ver
   db.exec("ALTER TABLE islands ADD COLUMN film_version TEXT");
 if (!db.prepare("SELECT 1 FROM pragma_table_info('islands') WHERE name='playback'").get())
   db.exec("ALTER TABLE islands ADD COLUMN playback TEXT");
+if (!db.prepare("SELECT 1 FROM pragma_table_info('islands') WHERE name='hall_version'").get())
+  db.exec("ALTER TABLE islands ADD COLUMN hall_version TEXT");
 const env = {
   DB: {
     prepare: (s) => ({

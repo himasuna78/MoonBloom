@@ -683,6 +683,40 @@ box("#462745", -10.5, 2.69, -11.62, 5.88, 3.47, 0.18);
 for (const x of [-13.1, -7.9]) box(wood, x, 1.4, -11.8, 0.2, 2.8, 0.18);
 for (let i = -10; i <= 10; i++)
   ball(gold, -10.5 + i * 0.28, 4.38, -11.46, 0.046, 0.046, 0.046);
+box("!#ff6eaa", -13.4, 2.69, -11.45, 0.035, 2.92, 0.035);
+box("!#78dce9", -7.6, 2.69, -11.45, 0.035, 2.92, 0.035);
+box("!#ff8bc1", -10.5, 0.9, -11.42, 5.1, 0.035, 0.035);
+const cinemaLights = [
+    at(new T.PointLight(0xff69a8, 1.1, 9), -14.1, 2.4, -10.15),
+    at(new T.PointLight(0x7187ff, 1.1, 9), -6.9, 2.4, -10.15),
+    at(new T.PointLight(0xffc58a, 1.25, 10), -10.5, 4.35, -10.1),
+  ],
+  cinemaMeters = [];
+function cinemaSpeaker(x) {
+  const cab = group(x, 0, -11.2);
+  box("#30213c", 0, 0.98, 0, 0.68, 1.9, 0.56, cab);
+  box("#6c405d", 0, 1.96, 0, 0.74, 0.12, 0.62, cab);
+  for (const [i, y] of [0.55, 1.35].entries()) {
+    const ring = shape(
+        new T.TorusGeometry(0.21, 0.035, 7, 24),
+        i ? pink : gold,
+        0,
+        y,
+        0.292,
+        1,
+        1,
+        1,
+        cab,
+      ),
+      cone = shape(cyl, "#1c1729", 0, y, 0.292, 0.17, 0.065, 0.17, cab);
+    cone.rotation.x = pi / 2;
+    cinemaMeters.push({ cone, ring, phase: x + i });
+    ball(i ? "#e46caa" : "#f1b6df", 0, y, 0.345, 0.055, 0.055, 0.025, cab);
+  }
+  light(x, 1.65, -10.55, 1.2);
+}
+cinemaSpeaker(-14.1);
+cinemaSpeaker(-6.9);
 const photoHall = group(0, 0, 17.5),
   hallFrames = [];
 photoHall.rotation.y = pi;
@@ -940,6 +974,15 @@ function project(time) {
 function scenery(t) {
   const age = Math.max(0, t - begin / 1000);
   sampleSongLevel();
+  const cinemaActive = !filmPlayer.paused;
+  cinemaLights[0].intensity = cinemaActive ? 1.45 + 0.3 * sin(t * 1.8) : 0.7;
+  cinemaLights[1].intensity = cinemaActive ? 1.45 + 0.3 * sin(t * 1.8 + pi) : 0.7;
+  cinemaLights[2].intensity = cinemaActive ? 1.45 + 0.24 * sin(t * 2.4) : 0.8;
+  cinemaMeters.forEach(({cone, ring, phase}) => {
+    const pulse = cinemaActive ? 1 + 0.1 * (0.5 + 0.5 * sin(t * 7 + phase)) : 1;
+    cone.scale.set(0.17 * pulse, 0.065 * pulse, 0.17 * pulse);
+    ring.scale.setScalar(pulse);
+  });
   musicLight.intensity = 0.25 + musicLevel * 3.2 + musicBass * 3.6;
   musicLight.color.setHSL((0.88 + 0.06 * sin(t * 0.8) + musicBass * 0.08) % 1, 0.82, 0.66);
   discoBall.rotation.set(0.18 * sin(t * 0.7), t * 0.42, 0.1 * cos(t * 0.55));
@@ -1294,7 +1337,7 @@ function connectSongAudio() {
   if (songAnalyser) $("songStatus").textContent = "Now playing • dance floor lights react to the beat.";
 }
 songPlayer.addEventListener("play", connectSongAudio);
-let data = { names: $("names").value, note: note.value, photos: [], hallPhotos: [], characterTypes: ["male", "female"], characterNames: ["Boy", "Girl"], video: "", filmVersion: "", song: "" },
+let data = { names: $("names").value, note: note.value, photos: [], hallPhotos: [], hallVersion: "", characterTypes: ["male", "female"], characterNames: ["Boy", "Girl"], video: "", filmVersion: "", song: "" },
   online =
     location.protocol.startsWith("http") &&
     !new URLSearchParams(location.search).has("solo"),
@@ -1311,7 +1354,8 @@ let data = { names: $("names").value, note: note.value, photos: [], hallPhotos: 
   pendingFilmState = null,
   latestFilmPlayback = null,
   lastRemotePlayAttempt = "",
-  filmVersionLoadAttempt = "";
+  filmVersionLoadAttempt = "",
+  hallVersionLoadAttempt = "";
 function renderHallPhotos() {
   const photos = data.hallPhotos || [];
   hallFrames.forEach((material, index) => {
@@ -1775,6 +1819,24 @@ function loadSharedFilm(version) {
       $("filmStatus").textContent = err.message || "Could not load the shared movie.";
     });
 }
+function loadSharedHall(version) {
+  const room = roomId;
+  hallVersionLoadAttempt = version;
+  call("hall-load")
+    .then((saved) => {
+      if (roomId !== room || saved.version !== version) return;
+      data = {
+        ...data,
+        hallPhotos: saved.photos || [],
+        hallVersion: saved.version,
+      };
+      renderHallPhotos();
+      if ($("memoryRoom").open) renderMemoryRoom(data.hallPhotos);
+    })
+    .catch((err) => {
+      $("memoryStatus").textContent = err.message || "Could not load shared photos.";
+    });
+}
 function page(box, title) {
   for (const s of ["authBox", "signBox", "accountBox", "roomBox"])
     $(s).hidden = s !== box;
@@ -1840,6 +1902,7 @@ function updateRoom(m) {
     characterNames,
     video: m.data.video || "",
     filmVersion: m.data.filmVersion || "",
+    hallVersion: m.data.hallVersion || "",
     song: data.song || "",
   };
   playerNames = characterNames;
@@ -2050,6 +2113,13 @@ async function poll() {
       filmVersionLoadAttempt !== m.filmVersion
     ) {
       loadSharedFilm(m.filmVersion);
+    }
+    if (
+      m.hallVersion &&
+      m.hallVersion !== data.hallVersion &&
+      hallVersionLoadAttempt !== m.hallVersion
+    ) {
+      loadSharedHall(m.hallVersion);
     }
     if (m.playback) applyFilmPlayback(m.playback, m.now);
     const a = m.a,
@@ -2277,7 +2347,12 @@ $("memoryButton").onclick = async () => {
     $("memoryStatus").textContent = "Loading shared photos…";
     try {
       const saved = await call("hall-load");
-      data = { ...data, hallPhotos: saved.photos || [] };
+      data = {
+        ...data,
+        hallPhotos: saved.photos || [],
+        hallVersion: saved.version || "",
+      };
+      hallVersionLoadAttempt = saved.version || "";
       renderHallPhotos();
     } catch (err) {
       $("memoryStatus").textContent = err.message || "Could not load shared photos.";
@@ -2297,10 +2372,14 @@ $("memoryButton").onclick = async () => {
 $("memoryClose").onclick = () => memoryRoom.close();
 $("memorySave").onclick = async () => {
   let existing = data.hallPhotos || [];
+  let hallVersion = data.hallVersion;
   if (online) {
     try {
-      existing = (await call("hall-load")).photos || [];
-      data = { ...data, hallPhotos: existing };
+      const saved = await call("hall-load");
+      existing = saved.photos || [];
+      hallVersion = saved.version || "";
+      data = { ...data, hallPhotos: existing, hallVersion };
+      hallVersionLoadAttempt = hallVersion;
       renderHallPhotos();
       renderMemoryRoom(existing);
     } catch (err) {
@@ -2328,9 +2407,12 @@ $("memorySave").onclick = async () => {
       photos.push(encoded);
     }
     const changed = {...data, hallPhotos: photos};
-    if (online) await call("hall-save", {photos});
+    if (online) {
+      hallVersion = (await call("hall-save", {photos})).version;
+      hallVersionLoadAttempt = hallVersion;
+    }
     else localStorage.setItem("moonbloom05", JSON.stringify({data: {...changed, video: "", song: ""}, playerNames}));
-    data = changed;
+    data = {...changed, hallVersion: hallVersion || ""};
     renderHallPhotos();
     renderMemoryRoom();
     $("memoryStatus").textContent = photos.length + " / 12 photos displayed in the hall.";
@@ -2342,10 +2424,14 @@ $("memoryClear").onclick = async () => {
   const btn = $("memoryClear");
   btn.disabled = true;
   try {
-    if (online) await call("hall-save", {photos: []});
+    let hallVersion = data.hallVersion;
+    if (online) {
+      hallVersion = (await call("hall-save", {photos: []})).version;
+      hallVersionLoadAttempt = hallVersion;
+    }
     const changed = {...data, hallPhotos: []};
     if (!online) localStorage.setItem("moonbloom05", JSON.stringify({data: {...changed, video: "", song: ""}, playerNames}));
-    data = changed;
+    data = {...changed, hallVersion: hallVersion || ""};
     renderHallPhotos();
     renderMemoryRoom();
     $("memoryStatus").textContent = "The photo hall is clear.";
@@ -2715,8 +2801,8 @@ function follow(v) {
   }
   if (pair && pair.kind === "cinema") {
     if (cinemaView === "fpp") {
-      // First-person cinema: frame only the movie screen, without the seated avatars.
-      cam.position.set(-10.5, 2.72, -7.45);
+      // Frame the movie screen and its speaker stacks without the seated avatars.
+      cam.position.set(-10.5, 2.72, -6.3);
       cam.lookAt(-10.5, 2.72, -11.5);
       sky.position.copy(cam.position);
       return;
