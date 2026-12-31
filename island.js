@@ -1338,6 +1338,7 @@ function connectSongAudio() {
 }
 songPlayer.addEventListener("play", connectSongAudio);
 let data = { names: $("names").value, note: note.value, photos: [], hallPhotos: [], hallVersion: "", characterTypes: ["male", "female"], characterNames: ["Boy", "Girl"], video: "", filmVersion: "", song: "", songVersion: "" },
+  personalPhotoLimit = 100,
   online =
     location.protocol.startsWith("http") &&
     !new URLSearchParams(location.search).has("solo"),
@@ -1359,7 +1360,8 @@ let data = { names: $("names").value, note: note.value, photos: [], hallPhotos: 
   lastRemoteSongAttempt = "",
   filmVersionLoadAttempt = "",
   hallVersionLoadAttempt = "",
-  songVersionLoadAttempt = "";
+  songVersionLoadAttempt = "",
+  personalPhotosReady = Promise.resolve();
 function renderHallPhotos() {
   const photos = data.hallPhotos || [];
   hallFrames.forEach((material, index) => {
@@ -2281,6 +2283,16 @@ if (online) {
       applyCharacterTypes(data.characterTypes);
     }
   } catch {}
+  const legacyPhotos = data.photos;
+  personalPhotosReady = localMedia("personal-photos")
+    .then(async (savedPhotos) => {
+      if (Array.isArray(savedPhotos)) data = { ...data, photos: savedPhotos };
+      else if (Array.isArray(legacyPhotos) && legacyPhotos.length)
+        await localMedia("personal-photos", legacyPhotos, true);
+    })
+    .catch((err) => {
+      privacy.textContent = err.message || "Could not load saved Personalise photos.";
+    });
   renderHallPhotos();
   localMedia("film").then((video) => {
     if (video) {
@@ -2323,16 +2335,22 @@ edit.onsubmit = async (e) => {
   e.preventDefault();
   save.disabled = true;
   try {
+    await personalPhotosReady;
     let photos = [];
-    for (let f of [...pics.files].slice(0, 6)) {
+    if (pics.files.length > personalPhotoLimit)
+      throw Error("Choose no more than 100 photos.");
+    for (let f of [...pics.files]) {
       let im = await createImageBitmap(f),
         a = document.createElement("canvas"),
-        s = Math.min(1, 560 / Math.max(im.width, im.height));
-      a.width = im.width * s;
-      a.height = im.height * s;
+        s = Math.min(1, 400 / Math.max(im.width, im.height));
+      a.width = Math.max(1, Math.round(im.width * s));
+      a.height = Math.max(1, Math.round(im.height * s));
       a.getContext("2d").drawImage(im, 0, 0, a.width, a.height);
-      photos.push(a.toDataURL("image/jpeg", 0.62));
+      const encoded = a.toDataURL("image/jpeg", 0.5);
       im.close();
+      if (encoded.length > 180000)
+        throw Error("A photo is still too large. Choose a smaller image.");
+      photos.push(encoded);
     }
     const changed = {
       ...data,
@@ -2365,13 +2383,14 @@ edit.onsubmit = async (e) => {
           characterTypes: changed.characterTypes,
         },
         version,
-      })).version;
+      }, 120000)).version;
     else {
       playerNames = [...changed.characterNames];
+      await localMedia("personal-photos", changed.photos, true);
       try {
         localStorage.setItem(
           "moonbloom05",
-          JSON.stringify({ data: {...changed, video: "", song: ""}, characterNames: changed.characterNames, playerNames }),
+          JSON.stringify({ data: {...changed, photos: [], video: "", song: ""}, characterNames: changed.characterNames, playerNames }),
         );
       } catch {
         tell("Storage unavailable • Session only");
@@ -2500,7 +2519,7 @@ $("memorySave").onclick = async () => {
       hallVersion = (await call("hall-save", {photos})).version;
       hallVersionLoadAttempt = hallVersion;
     }
-    else localStorage.setItem("moonbloom05", JSON.stringify({data: {...changed, video: "", song: ""}, playerNames}));
+    else localStorage.setItem("moonbloom05", JSON.stringify({data: {...changed, photos: [], video: "", song: ""}, playerNames}));
     data = {...changed, hallVersion: hallVersion || ""};
     renderHallPhotos();
     renderMemoryRoom();
@@ -2519,7 +2538,7 @@ $("memoryClear").onclick = async () => {
       hallVersionLoadAttempt = hallVersion;
     }
     const changed = {...data, hallPhotos: []};
-    if (!online) localStorage.setItem("moonbloom05", JSON.stringify({data: {...changed, video: "", song: ""}, playerNames}));
+    if (!online) localStorage.setItem("moonbloom05", JSON.stringify({data: {...changed, photos: [], video: "", song: ""}, playerNames}));
     data = {...changed, hallVersion: hallVersion || ""};
     renderHallPhotos();
     renderMemoryRoom();

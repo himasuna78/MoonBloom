@@ -1,4 +1,6 @@
 const uuid=()=>crypto.randomUUID()
+const PERSONAL_PHOTO_LIMIT=100
+const PERSONAL_PHOTO_MAX_LENGTH=180000
 const reply=(obj,status=200)=>Response.json(obj,{status,headers:{'Cache-Control':'no-store'}})
 const fail=(error,status=400)=>reply({error},status)
 async function api(request,env,uid){
@@ -185,7 +187,7 @@ async function api(request,env,uid){
  }
  if(op==='save'){
   const d=m.data,photos=d?.photos
-  if(!Array.isArray(photos)||photos.length>6||!photos.every(p=>typeof p==='string'&&p.length<950000&&/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(p)))return fail('Choose up to six smaller JPEG photos.')
+  if(!Array.isArray(photos)||photos.length>PERSONAL_PHOTO_LIMIT||!photos.every(p=>typeof p==='string'&&p.length<=PERSONAL_PHOTO_MAX_LENGTH&&/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(p)))return fail('Choose up to 100 smaller JPEG photos.')
   const savedCharacters=d.characterTypes===undefined?await env.BUCKET.get(id+'/characters/'+room.version):null
   const characterTypes=d.characterTypes===undefined?(savedCharacters?await savedCharacters.json():['male','female']):d.characterTypes
   if(!Array.isArray(characterTypes)||characterTypes.length!==2||!characterTypes.every(type=>type==='male'||type==='female'))return fail('Choose male or female for each character.')
