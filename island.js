@@ -1487,7 +1487,11 @@ function showYouTubeSong(videoId) {
       ? "This YouTube video does not allow embedding. Try another video."
       : event.data === 100
         ? "This YouTube video is private, removed, or unavailable."
-        : "YouTube could not play this video.";
+        : event.data === 5
+          ? "This browser could not play the YouTube video format. Try another video or browser."
+          : event.data === 153
+            ? "YouTube could not identify this embedded player. Reload the page and try again."
+            : "YouTube could not play this video (error " + event.data + ").";
     $("songStatus").textContent = message;
   };
   ensureYouTubeApi()
