@@ -1337,7 +1337,7 @@ function connectSongAudio() {
   if (songAnalyser) $("songStatus").textContent = "Now playing • dance floor lights react to the beat.";
 }
 songPlayer.addEventListener("play", connectSongAudio);
-let data = { names: $("names").value, note: note.value, photos: [], hallPhotos: [], hallVersion: "", characterTypes: ["male", "female"], characterNames: ["Boy", "Girl"], video: "", filmVersion: "", song: "" },
+let data = { names: $("names").value, note: note.value, photos: [], hallPhotos: [], hallVersion: "", characterTypes: ["male", "female"], characterNames: ["Boy", "Girl"], video: "", filmVersion: "", song: "", songVersion: "" },
   online =
     location.protocol.startsWith("http") &&
     !new URLSearchParams(location.search).has("solo"),
@@ -1355,7 +1355,8 @@ let data = { names: $("names").value, note: note.value, photos: [], hallPhotos: 
   latestFilmPlayback = null,
   lastRemotePlayAttempt = "",
   filmVersionLoadAttempt = "",
-  hallVersionLoadAttempt = "";
+  hallVersionLoadAttempt = "",
+  songVersionLoadAttempt = "";
 function renderHallPhotos() {
   const photos = data.hallPhotos || [];
   hallFrames.forEach((material, index) => {
@@ -1837,6 +1838,27 @@ function loadSharedHall(version) {
       $("memoryStatus").textContent = err.message || "Could not load shared photos.";
     });
 }
+function loadSharedSong(version) {
+  const room = roomId;
+  songVersionLoadAttempt = version;
+  call("song-load", {}, 60000)
+    .then((saved) => {
+      if (roomId !== room || saved.version !== version) return;
+      data = {
+        ...data,
+        song: saved.song || "",
+        songVersion: saved.version,
+      };
+      setSongSource(data.song);
+      if ($("songRoom").open)
+        $("songStatus").textContent = data.song
+          ? "A new shared song is ready. Press Play song to listen."
+          : "The shared song was cleared.";
+    })
+    .catch((err) => {
+      $("songStatus").textContent = err.message || "Could not load the shared song.";
+    });
+}
 function page(box, title) {
   for (const s of ["authBox", "signBox", "accountBox", "roomBox"])
     $(s).hidden = s !== box;
@@ -1903,6 +1925,7 @@ function updateRoom(m) {
     video: m.data.video || "",
     filmVersion: m.data.filmVersion || "",
     hallVersion: m.data.hallVersion || "",
+    songVersion: m.data.songVersion || "",
     song: data.song || "",
   };
   playerNames = characterNames;
@@ -2120,6 +2143,13 @@ async function poll() {
       hallVersionLoadAttempt !== m.hallVersion
     ) {
       loadSharedHall(m.hallVersion);
+    }
+    if (
+      m.songVersion &&
+      m.songVersion !== data.songVersion &&
+      songVersionLoadAttempt !== m.songVersion
+    ) {
+      loadSharedSong(m.songVersion);
     }
     if (m.playback) applyFilmPlayback(m.playback, m.now);
     const a = m.a,
@@ -2546,8 +2576,9 @@ async function openSongRoom() {
   songRoom.showModal();
   try {
     if (online) {
-      const saved = await call("song-load");
-      data = {...data, song: saved.song || ""};
+      const saved = await call("song-load", {}, 60000);
+      data = {...data, song: saved.song || "", songVersion: saved.version || ""};
+      songVersionLoadAttempt = saved.version || "";
     } else data = {...data, song: await localMedia("song")};
     setSongSource(data.song);
     $("songStatus").textContent = online
@@ -2581,9 +2612,12 @@ $("songSave").onclick = async () => {
       reader.onerror = () => reject(reader.error || Error("Could not read the song file."));
       reader.readAsDataURL(file);
     });
-    if (online) await call("song-save", {song}, 60000);
-    else await localMedia("song", song, true);
-    data = {...data, song};
+    let songVersion = data.songVersion;
+    if (online) {
+      songVersion = (await call("song-save", {song}, 60000)).version;
+      songVersionLoadAttempt = songVersion;
+    } else await localMedia("song", song, true);
+    data = {...data, song, songVersion: songVersion || ""};
     setSongSource(song);
     if (songPreview) URL.revokeObjectURL(songPreview);
     songPreview = "";
@@ -2608,9 +2642,12 @@ $("songClear").onclick = async () => {
   const btn = $("songClear");
   btn.disabled = true;
   try {
-    if (online) await call("song-save", {song: ""});
-    else await localMedia("song", "", true);
-    data = {...data, song: ""};
+    let songVersion = data.songVersion;
+    if (online) {
+      songVersion = (await call("song-save", {song: ""})).version;
+      songVersionLoadAttempt = songVersion;
+    } else await localMedia("song", "", true);
+    data = {...data, song: "", songVersion: songVersion || ""};
     setSongSource("");
     if (songPreview) URL.revokeObjectURL(songPreview);
     songPreview = "";

@@ -84,7 +84,7 @@ async function api(request,env,uid){
   const state=JSON.stringify([...pos.slice(0,3),!!pos[3]])
   if(room['p'+i]!==state||now-room['t'+i]>2500)
    await q('UPDATE islands SET p'+i+'=?,t'+i+'=? WHERE id=?',state,now,id).run()
-  return reply({live,other:live?other:null,a,now,version:room.version,joined:!!room.guest,filmVersion:room.film_version||'',hallVersion:room.hall_version||'',playback})
+  return reply({live,other:live?other:null,a,now,version:room.version,joined:!!room.guest,filmVersion:room.film_version||'',hallVersion:room.hall_version||'',songVersion:room.song_version||'',playback})
  }
  if(op==='load'){
   const names=await q('SELECT a.nickname AS host,a.category AS hostCategory,b.nickname AS guest,b.category AS guestCategory FROM profiles a LEFT JOIN profiles b ON b.uid=? WHERE a.uid=?',room.guest,room.owner).first()
@@ -100,11 +100,13 @@ async function api(request,env,uid){
   const profileTypes=[names.hostCategory==='female'?'female':'male',names.guestCategory==='female'?'female':'male']
   const characterNames=Array.isArray(savedCharacterNames)&&savedCharacterNames.length===2&&savedCharacterNames.every(name=>typeof name==='string'&&name.trim())?savedCharacterNames:profileNames
   const characterTypes=Array.isArray(savedCharacterTypes)&&savedCharacterTypes.length===2?savedCharacterTypes:profileTypes
-  return reply({id,seat:i,players:characterNames,version:room.version,token:!i&&room.expires>now?room.token:null,joined:!!room.guest,data:{names:room.title,note:room.note,photos:pics?await pics.json():[],hallPhotos:hall?await hall.json():[],characterTypes,characterNames,video:film?await film.json():'',filmVersion,hallVersion}})
+  return reply({id,seat:i,players:characterNames,version:room.version,token:!i&&room.expires>now?room.token:null,joined:!!room.guest,data:{names:room.title,note:room.note,photos:pics?await pics.json():[],hallPhotos:hall?await hall.json():[],characterTypes,characterNames,video:film?await film.json():'',filmVersion,hallVersion,songVersion:room.song_version||''}})
  }
  if(op==='song-load'){
   const song=await env.BUCKET.get(id+'/song')
-  return reply({song:song?await song.json():''})
+  let songVersion=room.song_version||''
+  if(song&&!songVersion){songVersion=uuid();await q('UPDATE islands SET song_version=? WHERE id=? AND song_version IS NULL',songVersion,id).run()}
+  return reply({song:song?await song.json():'',version:songVersion})
  }
  if(op==='hall-load'){
   const hall=await env.BUCKET.get(id+'/hall')
@@ -137,10 +139,17 @@ async function api(request,env,uid){
  }
  if(op==='song-save'){
   const song=m.song
-  if(song===''){await env.BUCKET.delete(id+'/song');return reply({ok:true})}
+  if(song===''){
+   await env.BUCKET.delete(id+'/song')
+   const songVersion=uuid()
+   await q('UPDATE islands SET song_version=? WHERE id=?',songVersion,id).run()
+   return reply({ok:true,version:songVersion})
+  }
   if(typeof song!=='string'||song.length>21000000||!/^data:audio\/[a-z0-9.+-]+;base64,[A-Za-z0-9+/=]+$/i.test(song))return fail('Choose an audio file up to 15 MB.')
   await env.BUCKET.put(id+'/song',JSON.stringify(song))
-  return reply({ok:true})
+  const songVersion=uuid()
+  await q('UPDATE islands SET song_version=? WHERE id=?',songVersion,id).run()
+  return reply({ok:true,version:songVersion})
  }
  if(i)return fail('Only the owner can edit this room.',403)
  if(op==='link'&&!room.guest){
