@@ -1,0 +1,6 @@
+MOONBLOOM 1.0 — Standalone prototype
+Install Node.js 24 LTS, extract ZIP, double-click Play_Together.cmd.
+Open http://127.0.0.1:3188. Register two separate test accounts using normal and incognito windows. Save character names. Owner creates island and copies link. Guest requests access; owner opens My room and approves. Guest waits for automatic entry to room lobby (up to 2 minutes), or refreshes My islands. Both click Enter island.
+Solo: click Explore solo. No account needed for local solo.
+Google sign-in: create a Google OAuth web application in Google Cloud Console. Set GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET and PUBLIC_ORIGIN in the server environment. Register exact redirect URI PUBLIC_ORIGIN/auth/callback. For local testing PUBLIC_ORIGIN=http://localhost:3188. Open that exact origin. Do not commit secrets. Configure OAuth consent and test users as needed.
+Public deployment: use Node 24, npm start, persistent DATA_DIR, PORT and HTTPS PUBLIC_ORIGIN. Use a single server instance. Never expose the LAN demo publicly. Google credentials and hosting account are not included. Public deployment and browser graphics have not been tested. Multiplayer uses HTTP polling, not WebSockets.

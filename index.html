@@ -1,0 +1,530 @@
+<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1,user-scalable=no"><title>Moonbloom • Island for two</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#191637;color:#fff7eb;font:15px system-ui;overflow:hidden}canvas{display:block;touch-action:none}header,footer{position:absolute;left:0;width:100%;display:flex;align-items:center;justify-content:space-between;padding:3vw;pointer-events:none}header{top:0;background:linear-gradient(#100d3599,transparent)}footer{bottom:0;background:linear-gradient(transparent,#130e3ebb);align-items:end}button,input,textarea{pointer-events:auto;border:1px solid #ffffff38;border-radius:22px;padding:12px 18px;font:600 14px system-ui;background:#211c45db;color:inherit;cursor:pointer}button:hover{border-color:white}b{font:italic bold clamp(23px,3vw,36px) Georgia}small{display:block;font:600 10px system-ui;letter-spacing:2px;color:#ffd4b2;margin:6px 0}#act,.gold{background:#ffdda4;color:#361a3a}#pad{width:112px;height:112px;border-radius:60px;background:#33255377;border:1px solid #fff7;pointer-events:auto;touch-action:none;display:grid;place-items:center}#dot{background:#ffefdb;width:40px;height:40px;border-radius:50%;box-shadow:0 0 18px #fc9}#hint{z-index:2;position:absolute;bottom:5vh;left:50%;transform:translateX(-50%);text-align:center;text-shadow:0 1px 5px #000;pointer-events:none}dialog{color:inherit;width:min(390px,92vw);background:#251c40;border:1px solid #ffd5b969;border-radius:24px;padding:24px;text-align:center}dialog::backdrop{background:#120f30aa}input,textarea{width:100%;margin:6px 0;border-radius:12px}h2{font:italic 30px Georgia;margin:10px}img{width:90%;max-height:40vh;object-fit:contain;background:#fff5df;padding:10px 10px 28px;transform:rotate(-3deg)}p{white-space:pre-wrap;overflow-wrap:anywhere}#act{max-width:53vw} @media(max-width:700px){#hint{bottom:145px;width:95%}footer,header{padding:18px}button{padding:11px}}
+#views{position:absolute;right:3vw;top:calc(3vw + 62px);display:grid;gap:7px}#views button{font-size:12px;padding:9px 13px}canvas{cursor:grab}canvas:active{cursor:grabbing}#hint{background:#2215359c;border-radius:18px;padding:6px 11px;width:max-content;font-size:13px} @media(max-height:480px){#hint{display:none}#views{top:76px}header,footer{padding:10px}}
+#social{position:absolute;bottom:calc(3vw + 56px);right:3vw;text-align:right}#together{background:#8e345c}#choices,#requestBox{background:#211837ed;border:1px solid #ffe2ba40;padding:9px;border-radius:20px;margin-bottom:7px;text-align:center}#choices:not([hidden]){display:grid;grid-template-columns:1fr 1fr;gap:5px}#social button{padding:10px 14px}#question{margin:4px 0 10px}#hint{max-width:92vw}#act{max-width:49vw}#social{z-index:3}#hint{pointer-events:none}button:disabled{cursor:default}#together:disabled{display:none}
+@media(max-width:700px){#social{right:18px;bottom:73px}#hint{bottom:136px;font-size:12px}}
+@media(max-height:480px){#views{right:auto;left:10px;top:70px}#social{bottom:60px}#pad{transform:scale(.8);transform-origin:bottom left}}
+#rideTitle{display:none;position:absolute;z-index:2;bottom:84px;left:50%;transform:translateX(-50%);font:600 10px system-ui;letter-spacing:3px;color:#ffe0c4;text-shadow:0 2px 9px #24102b;white-space:nowrap;pointer-events:none}
+body.riding #rideTitle{display:block}
+@media(max-width:700px){body.riding #rideTitle{bottom:134px}}
+@media(max-height:480px){body.riding #rideTitle{bottom:100px}}
+#galleryTitle{position:absolute;z-index:5;left:50%;bottom:13vh;width:min(90vw,620px);padding:14px 28px;text-align:center;pointer-events:none;opacity:0;color:#fff4df;text-shadow:0 2px 18px #120b20;background:linear-gradient(90deg,transparent,#21132ac9 16%,#21132ac9 84%,transparent);border-top:1px solid #e8c99499;border-bottom:1px solid #e8c99499}
+#galleryTitle span{display:block;color:#f2d5a5;font:600 10px system-ui;letter-spacing:3px}
+#galleryTitle strong{display:block;margin:4px 0;font:italic clamp(25px,5vw,44px) Georgia,serif}
+#galleryTitle small{margin:0;color:#f5dccc;font-size:10px;letter-spacing:1.6px}
+body.gallery-intro #galleryTitle{animation:galleryTitleFade 3.6s ease both}
+body.gallery-intro header,body.gallery-intro #views,body.gallery-intro footer,body.gallery-intro #hint,body.gallery-intro #social{opacity:0;pointer-events:none;transition:opacity .45s}
+@keyframes galleryTitleFade{0%,12%{opacity:0;transform:translate(-50%,14px)}22%,76%{opacity:1;transform:translate(-50%,0)}100%{opacity:0;transform:translate(-50%,-6px)}}
+#skyCountdown,#skyMessage{position:absolute;z-index:2;left:50%;top:38%;transform:translate(-50%,-50%);pointer-events:none;text-align:center;opacity:0;transition:opacity .35s,transform .35s}
+#skyCountdown{font:italic bold clamp(64px,14vw,132px) Georgia;color:#fff4d1;text-shadow:0 0 14px #fff,0 0 42px #ff75bd,0 0 80px #ffb06e}
+#skyMessage{top:15%;width:min(88vw,900px);transform:translate(-50%,-42%) scale(.96);color:#fff7e9;text-shadow:0 0 10px #fff,0 0 25px #ff82c2,0 2px 7px #371439}
+#skyCountdown.visible,#skyMessage.visible{opacity:1}
+#skyMessage.visible{transform:translate(-50%,-50%) scale(1)}
+#skyText{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:5;overflow:hidden;margin:0;font:italic clamp(20px,4vw,42px)/1.28 Georgia,serif;white-space:pre-wrap;overflow-wrap:anywhere}
+@media(max-height:480px){#skyMessage{top:17%;width:min(82vw,780px)}#skyText{-webkit-line-clamp:3}}
+#explore{background:#ffdfac;color:#2b1a41}#tour{padding:21px;background:linear-gradient(155deg,#36204d,#171937);max-height:90dvh}#tour .grid{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin:20px 0 14px}#tour .grid button{display:grid;place-items:center;min-height:75px;background:#ffffff0c;border-radius:16px;font-size:14px;padding:10px 5px}#tour .grid button:hover{background:#763653}#tour span{font-size:24px;color:#ffce8e}#tour p{font-size:13px;color:#fcd6d7}#views button:disabled{display:none}
+#cinemaMode{display:none}#filmSound{display:none}body.cinema #cinemaMode,body.cinema #filmSound{display:block}body.cinema #views{visibility:visible;right:18px;top:18px}body.cinema #views button:not(#cinemaMode):not(#filmSound){display:none}#memoryRoom{width:min(760px,94vw);max-height:90dvh;text-align:left;background:linear-gradient(145deg,#312044,#171937)}#memoryGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:12px;margin:14px 0;max-height:48vh;overflow:auto}#memoryGrid img{width:100%;height:125px;max-height:none;object-fit:cover;transform:none;padding:4px;border-radius:12px}#memoryGrid .empty{padding:24px;border:1px dashed #ffffff55;border-radius:12px;text-align:center;color:#f5cdbd}#memoryActions{display:flex;gap:8px;flex-wrap:wrap}body.riding #pad,body.riding #act,body.riding #views{visibility:hidden}body.riding #social{bottom:22px}body.riding #hint{bottom:22px} @media(max-width:700px){body.riding #hint{bottom:76px}}
+</style>
+<style>
+#lobby{width:min(430px,94vw);padding:25px;background:linear-gradient(145deg,#312044f7,#131638fa);border:1px solid #ffd8b785;box-shadow:0 25px 100px #13093399;max-height:91dvh}
+#lobby::backdrop{background:linear-gradient(90deg,#16093255,#200d3a30)}
+#lobby input{font-size:16px;background:#100d29;padding:13px 17px}#lobby small{font-size:12px}#lobby button{margin:5px 2px}#lobby a{color:#ffdaba;font-size:14px}#lobby h2{font-size:33px}#lobby p{font-size:15px;line-height:1.4}#problem{color:#ffbabc}#problem:empty{display:none}
+#roomRows button{border-radius:14px;width:100%;display:flex;justify-content:space-between;gap:8px;text-align:left;background:#6449765c;overflow-wrap:anywhere}
+#roomRows span{color:#ffcf98;font-weight:400}#lobby .wide{width:100%}
+#roomButton{color:#f8d692}#deleteRoom{color:#ffb5bb}#lobby hr{border:none;border-top:1px solid #ffffff25;margin:16px 0}
+body.hall header,body.hall #views,body.hall footer,body.hall #hint,body.hall #social{visibility:hidden}
+.nameTag{position:fixed;pointer-events:none;transform:translate(-50%,-100%);font:600 13px system-ui;background:#181535c9;padding:4px 10px;border-radius:12px;max-width:32vw;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#removeLabel{font-size:14px}#clearPics{width:auto;vertical-align:middle}
+</style>
+<style>
+#cinemaRoom{width:min(820px,94vw);max-height:92dvh;text-align:left;background:linear-gradient(145deg,#312044,#171937)}
+#filmStage{position:relative}
+#filmPlayer{display:block;width:100%;max-height:55vh;background:#080817;border-radius:14px;margin:12px 0}
+#filmActions{display:flex;gap:8px;flex-wrap:wrap}
+#filmHud{display:none}
+#filmStage:fullscreen{position:fixed;inset:0;width:100vw;height:100dvh;background:#090817;display:grid;place-items:center;overflow:hidden}
+#filmStage:fullscreen #filmPlayer{position:absolute;inset:0;width:100vw;height:100dvh;max-height:none;object-fit:contain;margin:0;border-radius:0}
+#filmStage:fullscreen #filmHud{display:block;position:absolute;inset:0;pointer-events:none}
+#filmHudTop,#filmHudBottom{position:absolute;left:0;width:100%;display:flex;justify-content:space-between;align-items:center;padding:clamp(16px,4vw,36px);text-shadow:0 2px 12px #100a27}
+#filmHudTop{top:0;background:linear-gradient(#130f36a8,transparent)}
+#filmHudBottom{bottom:0;background:linear-gradient(transparent,#130f36b8);align-items:end}
+#filmHudBrand{font:italic bold clamp(22px,4vw,34px) Georgia}
+#filmHudCaption{font:600 11px system-ui;letter-spacing:2px;color:#ffd4b2}
+#filmExitFull{pointer-events:auto;background:#251c45db}
+#songRoom{width:min(560px,94vw);max-height:90dvh;text-align:left;background:linear-gradient(145deg,#312044,#171937)}
+#songPlayer{display:block;width:100%;margin:12px 0}
+#songActions{display:flex;gap:8px;flex-wrap:wrap}
+#panel.letter{width:min(760px,94vw);max-height:90dvh;overflow:visible;padding:0;border:0;background:transparent;box-shadow:none;text-align:left}
+#panel.letter::backdrop{background:radial-gradient(ellipse at center,#241533b8,#100b27ed);backdrop-filter:blur(7px)}
+#panel.letter #view{position:relative;max-height:86dvh;overflow:auto;padding:clamp(30px,6vw,66px);border:1px solid #c69565;border-radius:8px 8px 18px 8px;color:#472e3e;background:linear-gradient(125deg,#fff2d6 0%,#f3ddb7 48%,#e8c99e 100%);box-shadow:0 26px 90px #070617c9,inset 0 0 0 6px #fff3db,inset 0 0 30px #9a654026;text-align:left}
+#panel.letter #view::before{content:"";position:absolute;inset:17px;border:1px solid #a4775a66;border-radius:4px;pointer-events:none}
+#panel.letter #view::after{content:"♡";position:absolute;top:24px;right:26px;display:grid;place-items:center;width:42px;height:42px;border:1px solid #ffe4b2;border-radius:50%;background:radial-gradient(circle at 35% 30%,#d88783,#78354d 72%);box-shadow:0 3px 12px #50303f55;color:#fff1d2;font:20px Georgia}
+#panel.letter #label{margin:0 48px 16px;text-align:center;color:#8f5a64;font:600 10px system-ui;letter-spacing:3px}
+#panel.letter #titleText{margin:0 42px 25px;text-align:center;color:#60424a;font:italic clamp(30px,6vw,48px)/1.1 Georgia,serif}
+#panel.letter #copy{position:relative;max-height:38vh;overflow:auto;max-width:620px;margin:0 auto 25px;padding:18px 8px 24px;border-top:1px solid #a77a6059;border-bottom:1px solid #a77a6059;color:#463746;text-align:left;font:clamp(18px,2.8vw,25px)/1.7 "Palatino Linotype","Book Antiqua",Georgia,serif}
+#panel.letter #next{position:relative;display:block;margin:0 auto;background:#613c4b;border-color:#956a60;color:#fff0d3;box-shadow:0 6px 16px #67404b35}
+#panel.letter[open] #view{animation:letter-arrive .7s cubic-bezier(.2,.8,.2,1) both}
+@keyframes letter-arrive{from{opacity:0;transform:translateY(22px) scale(.975)}to{opacity:1;transform:translateY(0) scale(1)}}
+@media(max-width:520px){#panel.letter{padding:10px}#panel.letter #view{padding:34px 25px}#panel.letter #view::before{inset:12px}#panel.letter #view::after{top:18px;right:19px;width:34px;height:34px}#panel.letter #label{margin-top:22px}#panel.letter #copy{max-height:40vh}}
+@media(prefers-reduced-motion:reduce){#panel.letter[open] #view{animation:none}}
+</style>
+<style>
+:root{color-scheme:dark;--glass:linear-gradient(145deg,#241d3be8,#17172fe8);--glass-line:#ffe0bf45;--warm:#ffe1b0;--rose:#9b4767}
+body{color:#fff8ef;font:15px/1.45 Inter,ui-sans-serif,system-ui,sans-serif}
+header,footer{z-index:4;padding:clamp(16px,2.5vw,36px)}
+header{background:linear-gradient(180deg,#100d35d9,transparent)}
+header b{text-shadow:0 2px 18px #24102a88;letter-spacing:-.035em}
+#statusLine{width:max-content;margin:6px 0 0;padding:4px 9px;border:1px solid #ffe3c328;border-radius:20px;background:#1a173c70;color:#f8d7c2;font-size:9px;letter-spacing:2.2px}
+button,input,textarea{border:1px solid var(--glass-line);border-radius:14px;background:#211c45e8;box-shadow:0 5px 18px #09091c22;transition:background .18s,border-color .18s,box-shadow .18s,transform .18s}
+button:not(:disabled):hover{transform:translateY(-1px);border-color:#ffe3c2b8;box-shadow:0 8px 24px #0a071b55}
+button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid #ffe1b0;outline-offset:3px}
+input,textarea{background:#12132bd9;color:#fff8ef}
+input::placeholder,textarea::placeholder{color:#c8b7c8}
+#views{z-index:4;right:clamp(14px,2.5vw,36px);top:clamp(94px,calc(3vw + 62px),132px);min-width:174px;gap:6px;padding:8px;border:1px solid var(--glass-line);border-radius:20px;background:var(--glass);box-shadow:0 18px 48px #0a081d66;backdrop-filter:blur(16px)}
+#views button{width:100%;min-height:40px;padding:9px 13px;border-radius:12px;background:#ffffff0b;text-align:left;font-size:12px;letter-spacing:.01em}
+#views button:hover{background:#ffffff18}
+#views #explore{background:linear-gradient(135deg,#ffe8bd,#e8b985);color:#38233e;border-color:#fff0d6;box-shadow:0 4px 16px #f4c98d35}
+#views #explore:hover{background:linear-gradient(135deg,#fff1d2,#f0c99a)}
+#pad{border-color:#fff6;background:linear-gradient(145deg,#292349bb,#15152dbb);box-shadow:0 12px 32px #09091e66,inset 0 1px 0 #ffffff35;backdrop-filter:blur(10px)}
+#dot{border:1px solid #fff9;box-shadow:0 0 22px #ffd9a8b8,inset 0 1px 4px #fff}
+#act{min-height:48px;padding:12px 19px;border:1px solid #fff0d8;border-radius:15px;background:linear-gradient(135deg,#ffe9bf,#e7b881);box-shadow:0 8px 24px #170e2d55;color:#38213d;font-weight:700;letter-spacing:.01em}
+#act:hover{background:linear-gradient(135deg,#fff2d6,#f0c994)}
+#social{z-index:4}
+#together{border-color:#f5c2d34d;background:linear-gradient(135deg,#a84f73,#713352);box-shadow:0 8px 24px #120b2850}
+#choices,#requestBox{border-color:var(--glass-line);background:var(--glass);box-shadow:0 16px 42px #0a081d66;backdrop-filter:blur(14px)}
+#hint{z-index:4;border:1px solid #ffe5ce35;background:#18152cbf;box-shadow:0 8px 24px #09091e45;backdrop-filter:blur(10px)}
+#rideTitle{z-index:4;font-size:11px;letter-spacing:2.4px;text-shadow:0 2px 14px #150b28}
+dialog{border-color:#ffe0bf66;border-radius:22px;background:linear-gradient(145deg,#2c2145f5,#17172ff5);box-shadow:0 28px 90px #07061799;backdrop-filter:blur(18px)}
+dialog::backdrop{background:#0d0b22b8;backdrop-filter:blur(6px)}
+dialog h2{color:#fff0dc}
+dialog p{line-height:1.55;color:#f1dfdf}
+#tour{border-color:#f5d2ad66}
+#tour .grid button{min-height:78px;border:1px solid #ffffff16;background:linear-gradient(145deg,#ffffff12,#ffffff06)}
+#tour .grid button:hover{background:linear-gradient(145deg,#8e4560aa,#56334e)}
+#memoryGrid .empty{border-color:#e8c89c70;color:#f4dccc}
+#filmPlayer,#songPlayer{box-shadow:0 10px 28px #08071866}
+.nameTag{z-index:3;border:1px solid #ffffff28;background:#17152bd9;box-shadow:0 5px 16px #09091d55;backdrop-filter:blur(8px)}
+header{padding:10px 16px;align-items:flex-start}
+header>div{display:grid;gap:0}
+header b{font-size:18px;line-height:1.15;letter-spacing:-.03em}
+header #statusLine{margin:3px 0 0;padding:3px 7px;font-size:8px;letter-spacing:1.25px}
+@media(max-width:700px){header{padding:10px 12px}header b{font-size:16px}header #setup{padding:9px 12px;font-size:12px}}
+#memoryRoom{width:min(780px,94vw);padding:clamp(18px,4vw,30px)}
+#memoryHeader{display:flex;align-items:flex-end;justify-content:space-between;gap:14px}
+#memoryHeader h2{margin:8px 0 0}
+#memoryCount{flex:none;padding:8px 12px;border:1px solid #e8c99455;border-radius:999px;background:#e8c99412;color:#f5d9ae;font-size:13px;font-weight:700;letter-spacing:.04em}
+#memoryIntro{margin:12px 0 16px}
+#memoryFiles{width:100%;padding:12px;border:1px dashed #e8c99470;border-radius:14px;background:#ffffff08;color:#f4dfd6}
+#memoryFiles::file-selector-button{margin-right:12px;padding:9px 13px;border:1px solid #f5d2ad66;border-radius:10px;background:#ffffff12;color:#fff0dc;font:inherit;cursor:pointer}
+#memoryFiles:disabled{opacity:.55;cursor:not-allowed}
+#memoryGrid{grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:14px;max-height:min(42vh,380px);padding:2px}
+#memoryGrid .memoryCard{overflow:hidden;border:1px solid #e8c9944d;border-radius:13px;background:linear-gradient(145deg,#ffffff12,#ffffff06);box-shadow:0 8px 20px #0807183d}
+#memoryGrid .memoryCard img{display:block;width:100%;height:125px;padding:4px;border-radius:12px}
+#memoryGrid .memoryCard span{display:block;padding:7px 9px;color:#edcfaa;font-size:10px;font-weight:700;letter-spacing:.12em}
+#memoryGrid .empty{grid-column:1/-1;display:grid;min-height:105px;place-items:center;padding:20px;border:1px dashed #e8c89c70;border-radius:13px;background:#ffffff06;color:#f4dccc}
+#memoryActions button{flex:1}
+#memoryActions button:disabled{opacity:.55;cursor:not-allowed}
+@media(max-width:520px){#memoryHeader{align-items:flex-start}#memoryCount{margin-top:4px}#memoryGrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+#characterNames{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:6px 0 14px;text-align:left}
+#characterNames label{display:grid;gap:6px;color:#edcfaa;font-size:12px}
+#characterNames input{margin:0}
+#characterTypes{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:6px 0 14px;text-align:left}
+#characterTypes label{display:grid;gap:6px;color:#edcfaa;font-size:12px}
+#characterTypes select{width:100%;margin:0;padding:12px 14px;border:1px solid #ffffff38;border-radius:12px;background:#211c45db;color:inherit;font:600 14px system-ui}
+#characterTypes select:focus-visible{outline:2px solid #ffe0ad;outline-offset:2px}
+@media(max-width:700px){#views{right:12px;top:82px;min-width:150px;padding:6px}#views button{min-height:38px;padding:8px 10px;font-size:11px}#act{min-height:44px;padding:10px 14px}#pad{width:102px;height:102px}}
+@media(max-height:480px){#views{left:10px;right:auto;top:70px}#views button{min-height:34px}}
+@media(prefers-reduced-motion:reduce){button,input,textarea{transition:none}}
+<style>
+:root{
+--moon-ink:#171125;
+--moon-plum:#38213d;
+--moon-rose:#a85a72;
+--moon-peach:#f2c69a;
+--moon-gold:#f4d39a;
+--moon-cream:#fff8ed;
+--moon-glass:linear-gradient(145deg,rgba(43,31,67,.94),rgba(24,21,48,.94));
+--moon-line:rgba(255,225,184,.28);
+}
+body{
+background:
+radial-gradient(circle at 82% 12%,rgba(234,166,156,.14),transparent 28%),
+radial-gradient(circle at 18% 78%,rgba(107,78,155,.18),transparent 30%),
+linear-gradient(145deg,#17142d 0%,#24162f 58%,#17152c 100%);
+letter-spacing:.01em;
+}
+body::before{
+content:"";
+position:fixed;
+inset:0;
+z-index:1;
+pointer-events:none;
+background:
+linear-gradient(115deg,rgba(255,220,175,.025),transparent 35%),
+radial-gradient(circle at 50% 0%,rgba(255,216,173,.08),transparent 38%);
+mix-blend-mode:screen;
+}
+header,footer,#views,#social,#hint,#rideTitle,#galleryTitle,#skyCountdown,#skyMessage{
+z-index:6;
+}
+header{
+padding:18px 22px;
+background:linear-gradient(180deg,rgba(18,14,39,.72),rgba(18,14,39,0));
+filter:drop-shadow(0 8px 24px rgba(12,8,30,.2));
+}
+header b{
+font-size:clamp(20px,2vw,28px);
+letter-spacing:.01em;
+text-shadow:0 3px 18px rgba(240,183,151,.18);
+}
+#statusLine{
+border:1px solid rgba(255,219,181,.18);
+background:rgba(24,18,48,.58);
+box-shadow:0 8px 22px rgba(12,8,30,.18);
+backdrop-filter:blur(14px);
+}
+#setup{
+min-height:42px;
+border-radius:999px;
+border-color:rgba(255,224,184,.34);
+background:rgba(35,27,57,.72);
+backdrop-filter:blur(14px);
+}
+button,input,textarea,select{
+font-family:inherit;
+}
+button{
+border-radius:999px;
+letter-spacing:.015em;
+}
+button:not(:disabled):hover{
+box-shadow:0 12px 28px rgba(9,7,24,.38),0 0 0 1px rgba(255,224,184,.08) inset;
+}
+#views{
+top:82px;
+right:22px;
+min-width:176px;
+padding:8px;
+border-radius:20px;
+border-color:rgba(255,221,180,.22);
+background:linear-gradient(145deg,rgba(50,36,69,.82),rgba(26,24,50,.82));
+box-shadow:0 18px 50px rgba(8,7,24,.38);
+backdrop-filter:blur(18px) saturate(125%);
+}
+#views button{
+min-height:42px;
+border-radius:13px;
+border-color:rgba(255,255,255,.06);
+background:rgba(255,255,255,.055);
+}
+#views #explore{
+background:linear-gradient(135deg,#f6ddb2,#daa782);
+color:#3b263f;
+border-color:rgba(255,244,218,.7);
+}
+#chatButton{
+background:linear-gradient(135deg,#b66a85,#7c4765)!important;
+border-color:rgba(255,200,213,.24)!important;
+}
+#together{
+border-radius:999px;
+border-color:rgba(255,215,228,.35);
+background:linear-gradient(135deg,#bd718a,#77445e);
+box-shadow:0 12px 28px rgba(17,9,31,.42);
+}
+#choices,#requestBox{
+border-radius:18px;
+border-color:rgba(255,220,180,.24);
+background:var(--moon-glass);
+box-shadow:0 18px 48px rgba(8,7,24,.42);
+backdrop-filter:blur(18px);
+}
+#pad{
+border-radius:999px;
+border-color:rgba(255,230,197,.38);
+background:linear-gradient(145deg,rgba(65,50,86,.78),rgba(31,27,57,.78));
+box-shadow:0 16px 38px rgba(9,7,25,.42),inset 0 1px 0 rgba(255,255,255,.16);
+backdrop-filter:blur(14px);
+}
+#dot{
+border:1px solid rgba(255,255,255,.82);
+background:linear-gradient(145deg,#fff7e8,#f1c4a3);
+box-shadow:0 0 22px rgba(255,222,185,.75),inset 0 1px 5px rgba(255,255,255,.9);
+}
+#act{
+border-radius:999px;
+border-color:rgba(255,244,215,.82);
+background:linear-gradient(135deg,#f7e1b8,#dfb38a);
+color:#44283f;
+box-shadow:0 12px 32px rgba(12,8,28,.38);
+}
+#hint{
+border:1px solid rgba(255,225,190,.16);
+border-radius:999px;
+background:rgba(25,21,47,.7);
+box-shadow:0 10px 28px rgba(9,7,24,.34);
+backdrop-filter:blur(14px);
+}
+dialog{
+border-radius:26px;
+border:1px solid rgba(255,223,184,.32);
+background:var(--moon-glass);
+box-shadow:0 32px 100px rgba(7,5,20,.72),inset 0 1px 0 rgba(255,255,255,.035);
+backdrop-filter:blur(24px) saturate(125%);
+}
+dialog::backdrop{
+background:linear-gradient(135deg,rgba(12,9,31,.68),rgba(37,20,49,.54));
+backdrop-filter:blur(8px);
+}
+dialog h2{
+font-family:Georgia,"Times New Roman",serif;
+font-weight:600;
+letter-spacing:-.025em;
+color:#fff6e7;
+}
+dialog small{
+color:#edc99f;
+letter-spacing:.22em;
+}
+dialog p{
+color:#eadede;
+}
+#lobby{
+width:min(460px,94vw);
+padding:28px;
+border-radius:30px;
+background:
+radial-gradient(circle at 90% 5%,rgba(238,176,150,.13),transparent 30%),
+var(--moon-glass);
+}
+#lobby::before{
+content:"";
+display:block;
+width:54px;
+height:54px;
+margin:-2px auto 10px;
+border:1px solid rgba(255,224,184,.32);
+border-radius:50%;
+background:radial-gradient(circle at 38% 32%,#f8d7a7,#bd7189 58%,#4f3158);
+box-shadow:0 12px 32px rgba(10,8,28,.38),0 0 28px rgba(238,187,149,.12);
+}
+#lobby h2{
+margin:8px 0 14px;
+font-size:38px;
+}
+#lobby input,dialog input,dialog textarea,dialog select{
+border-radius:14px;
+border-color:rgba(255,220,180,.16);
+background:rgba(18,16,39,.72);
+box-shadow:inset 0 1px 0 rgba(255,255,255,.025),0 8px 22px rgba(8,7,24,.12);
+}
+#lobby input:focus,dialog input:focus,dialog textarea:focus,dialog select:focus{
+border-color:rgba(255,221,173,.58);
+box-shadow:0 0 0 3px rgba(236,190,147,.08);
+}
+#roomRows button{
+border-radius:16px;
+border-color:rgba(255,220,180,.14);
+background:linear-gradient(135deg,rgba(126,82,118,.34),rgba(255,255,255,.055));
+}
+#roomRows button span{
+color:#f1c99c;
+}
+#lobby hr,dialog hr{
+border:0;
+border-top:1px solid rgba(255,220,180,.12);
+}
+#shareUrl{
+border-radius:14px 14px 14px 14px;
+font-size:13px;
+}
+#chatRoom{
+width:min(440px,94vw);
+height:min(680px,84dvh);
+padding:20px;
+}
+#chatHeader{
+padding-bottom:10px;
+border-bottom:1px solid rgba(255,220,180,.12);
+}
+#chatHeader h2{
+margin:4px 0 0;
+}
+#chatClose{
+min-width:74px;
+padding:9px 12px;
+}
+#chatMessages{
+height:calc(100% - 122px);
+padding:14px 6px;
+border:0;
+scrollbar-width:thin;
+scrollbar-color:rgba(236,190,147,.35) transparent;
+}
+.chatMessage{
+max-width:82%;
+padding:10px 12px 11px;
+border:1px solid rgba(255,255,255,.055);
+border-radius:16px 16px 16px 5px;
+background:rgba(255,255,255,.07);
+box-shadow:0 8px 18px rgba(8,7,24,.16);
+}
+.chatMessage.mine{
+border-radius:16px 16px 5px 16px;
+border-color:rgba(255,202,211,.18);
+background:linear-gradient(135deg,#ac627c,#754862);
+}
+.chatMessage small{
+color:#edcda9;
+text-transform:uppercase;
+}
+#chatForm{
+align-items:center;
+padding-top:12px;
+border-top:1px solid rgba(255,220,180,.12);
+}
+#chatInput{
+height:46px;
+border-radius:999px;
+}
+#chatSend{
+height:46px;
+border-radius:999px;
+}
+#tour{
+width:min(520px,94vw);
+padding:24px;
+}
+#tour .grid{
+grid-template-columns:repeat(2,minmax(0,1fr));
+gap:10px;
+}
+#tour .grid button{
+min-height:82px;
+border-radius:18px;
+border-color:rgba(255,220,180,.12);
+background:linear-gradient(145deg,rgba(255,255,255,.075),rgba(255,255,255,.025));
+}
+#memoryRoom,#cinemaRoom,#songRoom{
+border-radius:26px;
+}
+#memoryGrid .memoryCard{
+border-radius:16px;
+border-color:rgba(255,220,180,.18);
+background:linear-gradient(145deg,rgba(255,255,255,.08),rgba(255,255,255,.025));
+}
+#memoryFiles,#songFile,#filmFile,#pics{
+border-radius:14px;
+border-color:rgba(255,220,180,.18);
+background:rgba(18,16,39,.5);
+}
+.nameTag{
+border-radius:999px;
+border-color:rgba(255,225,194,.18);
+background:rgba(24,21,48,.82);
+box-shadow:0 8px 20px rgba(8,7,24,.38);
+backdrop-filter:blur(12px);
+}
+@media(max-width:700px){
+header{padding:12px}
+#setup{min-height:38px}
+#views{
+top:68px;
+right:12px;
+min-width:148px;
+border-radius:17px;
+}
+#views button{
+min-height:36px;
+border-radius:11px;
+}
+#social{right:12px;bottom:72px}
+#pad{width:96px;height:96px}
+#act{min-height:44px}
+#lobby{padding:22px}
+#lobby h2{font-size:32px}
+#chatRoom{height:min(720px,86dvh)}
+#tour .grid{gap:8px}
+}
+@media(max-width:430px){
+#views button:not(#explore):not(#chatButton):not(#roomButton){
+display:none;
+}
+#views{min-width:136px}
+#pad{width:88px;height:88px}
+#hint{max-width:78vw}
+#tour .grid{grid-template-columns:1fr 1fr}
+}
+@media(prefers-reduced-motion:reduce){
+*{scroll-behavior:auto!important}
+button{transition:none!important}
+}
+</style>
+<style>
+#chatButton{background:linear-gradient(135deg,#b85e7c,#7a3e63)!important;color:#fff5ee!important}
+#chatBadge{display:inline-grid;place-items:center;min-width:18px;height:18px;margin-left:7px;border-radius:20px;background:#ffe1b0;color:#56283e;font-size:10px;letter-spacing:0}
+#chatBadge[hidden]{display:none}
+#chatRoom{width:min(420px,94vw);height:min(620px,82dvh);padding:18px;text-align:left}
+#chatHeader{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}
+#chatHeader h2{margin:0;font-size:26px}
+#chatMessages{height:calc(100% - 118px);overflow:auto;padding:10px 4px;border-top:1px solid #ffffff18;border-bottom:1px solid #ffffff18}
+.chatMessage{max-width:82%;margin:7px 0;padding:9px 12px;border-radius:14px;background:#ffffff12;overflow-wrap:anywhere}
+.chatMessage.mine{margin-left:auto;background:#9a4b6b;border-color:#eab1c64d}
+.chatMessage small{margin:0 0 3px;color:#e8c8b7;font-size:8px;letter-spacing:1.2px}
+.chatMessage p{margin:0;white-space:pre-wrap;font-size:14px;line-height:1.35}
+#chatForm{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;margin-top:10px}
+#chatInput{margin:0}
+#chatSend{padding:10px 13px}
+</style>
+<div class="nameTag" id="tag0" hidden></div><div class="nameTag" id="tag1" hidden></div>
+<dialog id="lobby">
+<small>☾　MOONBLOOM　 /　 10</small>
+<h2 id="lTitle">An island for two</h2>
+<section id="authBox" hidden><p>Use a game username and a separate password for this server.</p>
+<a id="googleLogin" hidden>Sign in with Google</a><form id="localLogin"><input id="username" required placeholder="Username" autocomplete="username" minlength="3" maxlength="24"><input id="password" required type="password" autocomplete="current-password" placeholder="Password · 10+ characters" minlength="10" maxlength="128"><button class="gold">Sign in</button><button value="signup">Register</button></form></section>
+<section id="accountBox" hidden>
+<form id="nickForm"><input required maxlength="18" id="nickname" placeholder="Your character name" aria-label="Your character name"><label><span>Your character</span><select id="characterCategory" aria-label="Your character category"><option value="male">Boy</option><option value="female">Girl</option></select></label><button class="gold" id="nickSave">Save character</button></form>
+<section id="myList" hidden>
+<button id="claim" class="wide gold" hidden>Request to join island</button>
+<div id="roomRows"></div><hr>
+<form id="newRoom"><input id="islandTitle" placeholder="Name your island" maxlength="32" aria-label="Island title"><button class="gold wide">＋ Create private island</button></form>
+<button id="pasteInvite">Join with a link</button>
+</section><a id="logout" href="/" target="_top">Sign out</a></section>
+<section id="roomBox" hidden><p id="people"></p>
+<div id="sharePane"><small>ONE GUEST · SINGLE USE · 24 HOURS</small><input id="shareUrl" readonly aria-label="Invitation link"><button class="gold" id="copyInvite">Copy invite</button><button id="renew">Replace link</button><p>Share privately. Only an approved guest can access your island.</p></div>
+<div id="approval" hidden><p id="pendingName"></p><button id="approve">Approve guest</button><button id="reject">Reject guest</button></div><button class="gold" id="enter">Enter island →</button><button id="returnList">My islands</button>
+<hr><button id="deleteRoom">Delete island</button>
+</section>
+<section id="signBox" hidden><p>Sign in to create a private island or join your partner.</p><a id="signIn" target="_top">Sign in</a></section>
+<p id="problem" role="status"></p><hr><a id="soloLink" href="/?solo">Explore solo</a>
+</dialog>
+<header><div><b>☾ Moonbloom</b><small id="statusLine">SOLO • ISLAND FOR TWO</small></div><button id="setup">✧ Personalize</button></header><div id="views"><button id="roomButton">My room</button><button id="chatButton">♡ Chat <span id="chatBadge" hidden>0</span></button><button id="explore">✧ Explore</button><button id="portrait">◎ Front</button><button id="home">↺ Reset</button><button id="cinemaMode">Switch to TPP</button><button id="filmSound" type="button" aria-label="Toggle movie audio" aria-pressed="true">🔊 Movie sound on</button><button id="memoryButton">▣ Photo hall</button><button id="cinemaLibrary">▷ Cinema film</button></div>
+<div id="hint">Walk up the path • WASD or joystick</div><div id="rideTitle" aria-live="polite"></div><div id="galleryTitle" aria-hidden="true"><span>MOONBLOOM / PRIVATE GALLERY</span><strong>Gallery of Us</strong><small>Every memory has a place</small></div>
+<div id="skyCountdown" aria-live="assertive" aria-hidden="true"></div><div id="skyMessage" aria-live="polite" aria-hidden="true"><p id="skyText"></p></div>
+<footer><div id="pad"><div id="dot"></div></div><button id="act">Walk to the roses ↑</button></footer>
+<div id="social">
+<div id="choices" hidden><button data-kind="hands">Hold hands</button><button data-kind="hug">Hug</button><button data-kind="dance">Dance</button><button data-kind="ring">Propose</button></div>
+<div id="requestBox" hidden><p id="question"></p><button id="accept" class="gold">Accept</button> <button id="decline">Decline</button></div>
+<button id="together">♡ Together</button></div>
+<dialog id="chatRoom">
+<div id="chatHeader"><div><small>PRIVATE ISLAND CHAT</small><h2>Messages</h2></div><button id="chatClose" type="button">Close</button></div>
+<div id="chatMessages" role="log" aria-live="polite"></div>
+<form id="chatForm"><input id="chatInput" maxlength="500" required placeholder="Write a message…" autocomplete="off" aria-label="Chat message"><button id="chatSend" class="gold" type="submit">Send</button></form>
+</dialog>
+<dialog id="tour"><small>MOONBLOOM   /   ISLAND GUIDE</small><h2>Where to next?</h2>
+<div class="grid">
+<button data-trip="beach"><span>≈</span>Moonlit beach</button>
+<button data-trip="swing"><span>♧</span>Palm swing</button>
+<button data-trip="fire"><span>♨</span>Bonfire</button>
+<button data-trip="cinema"><span>▷</span>Open-air cinema</button>
+<button data-trip="gallery"><span>▣</span>Photo hall</button>
+<button data-trip="dancefloor"><span>♫</span>Dance floor</button>
+<button data-trip="wheel"><span>☸</span>Ferris wheel</button>
+<button data-trip="garden"><span>❀</span>Garden entrance</button>
+</div><p>In a shared room, rides and seating invite your partner. Beach, garden, photo hall and dance floor move just you.</p><button>Close</button></dialog>
+<dialog id="memoryRoom"><div id="memoryHeader"><div><small>MOONBLOOM / PRIVATE GALLERY</small><h2>Photo collection</h2></div><span id="memoryCount">0 / 12</span></div><p id="memoryIntro">Choose up to 12 favorite photos to display in the island gallery. Images are optimized for quick loading.</p><input id="memoryFiles" type="file" accept="image/*" multiple><div id="memoryGrid"></div><div id="memoryActions"><button id="memorySave" class="gold">Add photos to hall</button><button id="memoryClear">Clear hall</button><button id="memoryClose">Close</button></div><p id="memoryStatus"></p></dialog>
+<dialog id="cinemaRoom"><small>MOONBLOOM / OPEN-AIR CINEMA</small><h2>Choose a movie</h2><p>Upload an MP4, WebM, Ogg, MOV or MPEG video (up to 200 MB). Original video audio plays with the movie; use the player controls to adjust volume.</p><input id="filmFile" type="file" accept="video/mp4,video/webm,video/ogg,video/quicktime,video/mpeg"><div id="filmStage"><video id="filmPlayer" controls playsinline></video><div id="filmHud"><div id="filmHudTop"><span><span id="filmHudBrand">☾ Moonbloom</span><small>AN ISLAND FOR TWO</small></span><button id="filmExitFull">Exit full screen</button></div><div id="filmHudBottom"><span><small id="filmHudCaption">OPEN-AIR CINEMA</small></span></div></div></div><div id="filmActions"><button id="filmUpload" class="gold">Save movie</button><button id="filmFullscreen">Watch full screen</button><button id="filmCinema">Play on island screen</button><button id="filmClose">Close</button></div><p id="filmStatus"></p></dialog>
+<dialog id="songRoom"><small>MOONBLOOM / DANCE FLOOR</small><h2>Island sound box</h2><p>Choose and play a song for the dance floor. Supported by your browser: audio files up to 15 MB.</p><input id="songFile" type="file" accept="audio/*"><audio id="songPlayer" controls preload="metadata"></audio><div id="songActions"><button id="songSave" class="gold">Save song</button><button id="songPlay">Play song</button><button id="songClear">Clear song</button><button id="songClose">Close</button></div><p id="songStatus"></p></dialog>
+<dialog id="panel"><form id="edit"><small>YOUR ISLAND</small><h2>Make it yours</h2><input id="names" maxlength=32 aria-label="Names" value="You & Me"><small>CHARACTER NAMES</small><div id="characterNames"><label><span id="nameOneLabel">First character name</span><input id="one" aria-label="First character name" maxlength="18"></label><label><span id="nameTwoLabel">Second character name</span><input id="two" aria-label="Second character name" maxlength="18"></label></div><small>CHARACTER CATEGORIES</small><div id="characterTypes"><label><span id="typeOneLabel">First character</span><select id="typeOne" aria-label="First character category"><option value="male">Boy</option><option value="female">Girl</option></select></label><label><span id="typeTwoLabel">Second character</span><select id="typeTwo" aria-label="Second character category"><option value="male">Boy</option><option value="female">Girl</option></select></label></div><small>LETTER FOR THE SKY FINALE</small><textarea id="note" maxlength=400 rows=4 aria-label="Letter and sky message" placeholder="Write the message that will appear in the sky after the countdown.">My favourite place is wherever we meet.</textarea><small>CHOOSE UP TO 6 PHOTOS</small><input type=file accept="image/*" multiple id="pics"><label id="removeLabel"><input id="clearPics" type="checkbox"> Remove saved photos</label><p id="privacy"></p><button type=button onclick="panel.close()">Cancel</button> <button class=gold id="save">Apply</button></form><section id="view" hidden><small id="label"></small><h2 id="titleText"></h2><img id="photo" hidden><p id="copy"></p><button id="next" class=gold>Continue</button></section></dialog>
+<script src="three.min.js"></script><script src="island.js"></script></html>
