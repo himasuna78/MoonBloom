@@ -152,7 +152,7 @@ async function api(request,env,uid){
    await q('UPDATE islands SET song_version=?,song_playback=NULL WHERE id=?',songVersion,id).run()
    return reply({ok:true,version:songVersion})
   }
-  if(typeof song!=='string'||song.length>21000000||!/^data:audio\/[a-z0-9.+-]+;base64,[A-Za-z0-9+/=]+$/i.test(song))return fail('Choose an audio file up to 15 MB.')
+  if(typeof song!=='string'||!(/^youtube:[A-Za-z0-9_-]{11}$/.test(song)||song.length<=21000000&&/^data:audio\/[a-z0-9.+-]+;base64,[A-Za-z0-9+/=]+$/i.test(song)))return fail('Choose an audio file up to 15 MB or a valid YouTube video link.')
   await env.BUCKET.put(id+'/song',JSON.stringify(song))
   const songVersion=uuid()
   await q('UPDATE islands SET song_version=?,song_playback=NULL WHERE id=?',songVersion,id).run()
