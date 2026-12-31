@@ -73,7 +73,7 @@ async function api(request,env,uid){
   }
   const after=a?JSON.stringify(a):null
   if(after!==before)await q('UPDATE islands SET action=? WHERE id=? AND action IS ?',after,id,before).run()
-  let playback=JSON.parse(room.playback||'null')
+  let playback=JSON.parse(room.playback||'null'),songPlayback=JSON.parse(room.song_playback||'null')
   if(m.film!==undefined&&m.film!==null){
    if(typeof m.film.version!=='string'||typeof m.film.playing!=='boolean'||!Number.isFinite(m.film.time)||m.film.time<0||m.film.time>86400)return fail('Invalid movie playback state.')
    if(room.film_version&&m.film.version===room.film_version){
@@ -81,10 +81,17 @@ async function api(request,env,uid){
     await q('UPDATE islands SET playback=? WHERE id=?',JSON.stringify(playback),id).run()
    }
   }
+  if(m.music!==undefined&&m.music!==null){
+   if(typeof m.music.version!=='string'||typeof m.music.playing!=='boolean'||!Number.isFinite(m.music.time)||m.music.time<0||m.music.time>86400)return fail('Invalid music playback state.')
+   if(room.song_version&&m.music.version===room.song_version){
+    songPlayback={version:room.song_version,time:m.music.time,playing:m.music.playing,at:now,by:i}
+    await q('UPDATE islands SET song_playback=? WHERE id=?',JSON.stringify(songPlayback),id).run()
+   }
+  }
   const state=JSON.stringify([...pos.slice(0,3),!!pos[3]])
   if(room['p'+i]!==state||now-room['t'+i]>2500)
    await q('UPDATE islands SET p'+i+'=?,t'+i+'=? WHERE id=?',state,now,id).run()
-  return reply({live,other:live?other:null,a,now,version:room.version,joined:!!room.guest,filmVersion:room.film_version||'',hallVersion:room.hall_version||'',songVersion:room.song_version||'',playback})
+  return reply({live,other:live?other:null,a,now,version:room.version,joined:!!room.guest,filmVersion:room.film_version||'',hallVersion:room.hall_version||'',songVersion:room.song_version||'',playback,songPlayback})
  }
  if(op==='load'){
   const names=await q('SELECT a.nickname AS host,a.category AS hostCategory,b.nickname AS guest,b.category AS guestCategory FROM profiles a LEFT JOIN profiles b ON b.uid=? WHERE a.uid=?',room.guest,room.owner).first()
@@ -142,13 +149,13 @@ async function api(request,env,uid){
   if(song===''){
    await env.BUCKET.delete(id+'/song')
    const songVersion=uuid()
-   await q('UPDATE islands SET song_version=? WHERE id=?',songVersion,id).run()
+   await q('UPDATE islands SET song_version=?,song_playback=NULL WHERE id=?',songVersion,id).run()
    return reply({ok:true,version:songVersion})
   }
   if(typeof song!=='string'||song.length>21000000||!/^data:audio\/[a-z0-9.+-]+;base64,[A-Za-z0-9+/=]+$/i.test(song))return fail('Choose an audio file up to 15 MB.')
   await env.BUCKET.put(id+'/song',JSON.stringify(song))
   const songVersion=uuid()
-  await q('UPDATE islands SET song_version=? WHERE id=?',songVersion,id).run()
+  await q('UPDATE islands SET song_version=?,song_playback=NULL WHERE id=?',songVersion,id).run()
   return reply({ok:true,version:songVersion})
  }
  if(i)return fail('Only the owner can edit this room.',403)

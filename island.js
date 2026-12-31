@@ -1352,8 +1352,11 @@ let data = { names: $("names").value, note: note.value, photos: [], hallPhotos: 
   dx = 0,
   dz = 0,
   pendingFilmState = null,
+  pendingSongState = null,
   latestFilmPlayback = null,
+  latestSongPlayback = null,
   lastRemotePlayAttempt = "",
+  lastRemoteSongAttempt = "",
   filmVersionLoadAttempt = "",
   hallVersionLoadAttempt = "",
   songVersionLoadAttempt = "";
@@ -1406,7 +1409,8 @@ function applyFilmPlayback(state, serverNow) {
     lastRemotePlayAttempt = key;
     filmPlayer.play().catch(() => {
       $("filmStatus").textContent =
-        "Tap Play on this device to join the shared movie with sound.";
+        "Open Cinema film and tap Play to join the shared movie with sound.";
+      tell("Open Cinema film and tap Play to join the shared movie.");
     });
   } else if (!state.playing && !filmPlayer.paused) {
     filmPlayer.pause();
@@ -1859,6 +1863,57 @@ function loadSharedSong(version) {
       $("songStatus").textContent = err.message || "Could not load the shared song.";
     });
 }
+function queueSongPlayback() {
+  if (
+    !online ||
+    !roomId ||
+    !data.songVersion ||
+    !data.song ||
+    songPreview ||
+    songPlayer.src !== data.song ||
+    songPlayer.readyState < 1
+  )
+    return;
+  pendingSongState = {
+    version: data.songVersion,
+    time: songPlayer.currentTime,
+    playing: !songPlayer.paused,
+  };
+}
+function applySongPlayback(state, serverNow) {
+  latestSongPlayback = { state, serverNow };
+  if (
+    !state ||
+    state.version !== data.songVersion ||
+    state.by === id ||
+    !data.song ||
+    songPlayer.readyState < 1
+  )
+    return;
+  const target = Math.max(
+      0,
+      state.time + (state.playing ? Math.max(0, serverNow - state.at) / 1000 : 0),
+    ),
+    drift = target - songPlayer.currentTime,
+    key = state.at + ":" + state.by + ":" + state.version;
+  if (Math.abs(drift) > 1.25) songPlayer.currentTime = target;
+  if (state.playing && songPlayer.paused && lastRemoteSongAttempt !== key) {
+    lastRemoteSongAttempt = key;
+    songPlayer.play().catch(() => {
+      $("songStatus").textContent =
+        "Open the sound box and tap Play song to join the shared music.";
+      tell("Open the sound box and tap Play song to join the shared music.");
+    });
+  } else if (!state.playing && !songPlayer.paused) {
+    songPlayer.pause();
+  }
+}
+for (const event of ["play", "pause", "seeked"])
+  songPlayer.addEventListener(event, queueSongPlayback);
+songPlayer.addEventListener("loadedmetadata", () => {
+  if (latestSongPlayback)
+    applySongPlayback(latestSongPlayback.state, latestSongPlayback.serverNow);
+});
 function page(box, title) {
   for (const s of ["authBox", "signBox", "accountBox", "roomBox"])
     $(s).hidden = s !== box;
@@ -2115,9 +2170,11 @@ async function poll() {
   try {
     const cmd = commands[0],
       film = pendingFilmState,
-      m = await call("sync", { cmd, pos: latestPos, film });
+      music = pendingSongState,
+      m = await call("sync", { cmd, pos: latestPos, film, music });
     if (cmd) commands.shift();
     if (film && pendingFilmState === film) pendingFilmState = null;
+    if (music && pendingSongState === music) pendingSongState = null;
     paired = m.live;
     peer = m.other;
     if (!id && !m.joined) {
@@ -2152,6 +2209,7 @@ async function poll() {
       loadSharedSong(m.songVersion);
     }
     if (m.playback) applyFilmPlayback(m.playback, m.now);
+    if (m.songPlayback) applySongPlayback(m.songPlayback, m.now);
     const a = m.a,
       key = a ? a.type + a.at : "";
     if (key !== lastAction) {
